@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AddAPlate: free, open-source workout app</title>
+<meta name="description" content="A free workout app that plans your sessions and tells you when to add weight. No account, no ads, works offline.">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="theme-color" content="#e2321c">
+<link rel="icon" href="app/icons/icon-192.png">
+<link rel="apple-touch-icon" href="app/icons/apple-touch-icon.png">
+<style>
+@font-face{font-family:Barlow;font-weight:400;font-display:swap;src:url(app/fonts/barlow-400.woff2) format("woff2")}
+@font-face{font-family:Barlow;font-weight:700;font-display:swap;src:url(app/fonts/barlow-700.woff2) format("woff2")}
+@font-face{font-family:"Barlow Condensed";font-weight:800;font-display:swap;src:url(app/fonts/barlow-condensed-800.woff2) format("woff2")}
+:root{color-scheme:light dark;--bg:light-dark(#fff,#121316);--card:light-dark(#f3f3f5,#1d1e23);--ink:light-dark(#111216,#f2f2f4);--mute:light-dark(#555861,#a9acb5);--line:light-dark(#dcdde2,#30323a);--red:#d42c17;--blue:light-dark(#1d4fd1,#7d9fff)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:18px/1.55 Barlow,system-ui,sans-serif}
+.w{max-width:1040px;margin:0 auto;padding:0 20px}
+h1,h2,h3,.logo{font-family:"Barlow Condensed",Barlow,sans-serif;font-weight:800;line-height:1.02;margin:0;text-wrap:balance}
+a{color:var(--blue)}:focus-visible{outline:3px solid var(--blue);outline-offset:3px}
+.hero{background:var(--red);color:#fff;overflow:hidden}
+.hero :focus-visible{outline-color:#fff}
+.top{display:flex;justify-content:space-between;align-items:center;padding-top:18px;padding-bottom:18px}
+.logo{font-size:26px;display:flex;gap:5px;align-items:center}
+.logo i{width:11px;height:26px;border-radius:3px;background:#fff}.logo i+i{background:#121316;margin-right:6px}
+.top a{color:#fff;font-weight:700}
+.grid{display:grid;grid-template-columns:1.15fr 1fr;gap:48px;align-items:end}
+.copy{padding:48px 0 72px;align-self:center}
+h1{font-size:clamp(50px,8vw,88px)}
+.copy p{font-size:20px;max-width:34ch;margin:20px 0 28px}
+.btn{display:inline-block;background:#fff;color:#111216;font-weight:700;font-size:19px;text-decoration:none;padding:15px 28px;border-radius:12px}
+.free{font-size:16px!important;margin:16px 0 0!important}
+.shot{display:block;width:100%;max-width:330px;height:auto;margin:0 auto;border:8px solid #121316;border-bottom:0;border-radius:36px 36px 0 0}
+section{padding:72px 0 0}
+h2{font-size:clamp(34px,5vw,48px);margin-bottom:24px}h3{font-size:26px;margin-bottom:8px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:40px;align-items:center}
+p{margin:0 0 14px}.m{color:var(--mute)}
+table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:13px 10px 13px 0;border-bottom:1px solid var(--line);vertical-align:top}th{font-weight:700;width:54%}
+.inst{display:grid;grid-template-columns:1fr 1fr;gap:16px}.card{background:var(--card);border-radius:16px;padding:24px}
+ol{margin:0;padding-left:22px}li{margin:6px 0}
+.feat{columns:2;column-gap:40px;padding-left:20px;margin:0}.feat li{break-inside:avoid;margin:0 0 10px}
+footer{margin-top:80px;border-top:1px solid var(--line);padding:28px 0 48px;font-size:15px;color:var(--mute)}
+@media(max-width:760px){.grid,.two,.inst{grid-template-columns:1fr}.grid{gap:0}.copy{padding:28px 0 40px}.shot{max-width:270px}.feat{columns:1}section{padding-top:56px}}
+</style>
+</head>
+<body>
+<header class="hero"><div class="w">
+<div class="top w" style="padding-left:0;padding-right:0"><div class="logo"><i></i><i></i>AddAPlate</div><a href="https://github.com/Mesmoraz/addaplate">Source code</a></div>
+<div class="grid"><div class="copy">
+<h1>Know when to add weight.</h1>
+<p>AddAPlate plans your workout, remembers every set, and sets the next target from what you lifted.</p>
+<a class="btn" href="app/">Open the app</a>
+<p class="free">Free and open source. No account, no ads.</p>
+</div><img class="shot" src="img/workout.png" width="390" height="720" alt="The app during a Push workout, showing target weight and reps for each set"></div>
+</div></header>
+<main class="w">
+<section><h2>How the next target is set</h2>
+<table>
+<tr><th>You hit the top of the rep range on every set</th><td>Weight goes up</td></tr>
+<tr><th>You land inside the range</th><td>Same weight, one more rep</td></tr>
+<tr><th>You fall short</th><td>Same weight, try again</td></tr>
+<tr><th>You fall short twice in a row</th><td>Weight drops 10% so you can build back up</td></tr>
+</table></section>
+<section><h2>Built around your gym</h2>
+<ul class="feat">
+<li>Choose strength, hypertrophy or general fitness</li>
+<li>Pick the equipment you have and the workout rebuilds around it</li>
+<li>Edit the split, rep ranges, rest times and exercises</li>
+<li>See estimated one-rep max, weekly volume and streaks</li>
+<li>Log yoga, Pilates, runs and walks</li>
+<li>Import Google Fit daily activity</li>
+</ul></section>
+<section><h2>Install it</h2>
+<div class="inst">
+<div class="card"><h3>iPhone</h3><ol><li>Open this page in Safari and tap <a href="app/">Open the app</a>.</li><li>Tap <b>Share</b>, then <b>Add to Home Screen</b>.</li><li>Start from the new icon before you import anything. It keeps its own data.</li></ol></div>
+<div class="card"><h3>Android</h3><ol><li>Open this page in Chrome and tap <a href="app/">Open the app</a>.</li><li>Tap <b>Install</b>, or choose <b>Add to Home screen</b> in the menu.</li></ol></div>
+</div></section>
+<section><h2>Your data stays with you</h2>
+<p>Workouts are saved on your device and never uploaded. That also means nobody can recover them for you, so export a backup from Settings now and then.</p>
+<p><a href="app/privacy.html">Read the privacy page</a></p></section>
+</main>
+<footer><div class="w"><p>AddAPlate is a training log, not medical advice. Talk to a doctor before starting a new program.</p>
+<p>Not affiliated with Google. <a href="app/LICENSE.txt">MIT License</a> · <a href="https://github.com/Mesmoraz/addaplate">Source code</a></p></div></footer>
+</body>
+</html>

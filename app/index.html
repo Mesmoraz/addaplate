@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>AddAPlate</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="description" content="Free workout planner with automatic progressive overload. Works offline and keeps your data on your device.">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#121316" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="AddAPlate">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<style>
+@font-face{font-family:"Barlow";font-weight:400;font-display:swap;src:url(fonts/barlow-400.woff2) format("woff2")}
+@font-face{font-family:"Barlow";font-weight:500;font-display:swap;src:url(fonts/barlow-500.woff2) format("woff2")}
+@font-face{font-family:"Barlow";font-weight:600;font-display:swap;src:url(fonts/barlow-600.woff2) format("woff2")}
+@font-face{font-family:"Barlow";font-weight:700;font-display:swap;src:url(fonts/barlow-700.woff2) format("woff2")}
+@font-face{font-family:"Barlow Condensed";font-weight:600;font-display:swap;src:url(fonts/barlow-condensed-600.woff2) format("woff2")}
+@font-face{font-family:"Barlow Condensed";font-weight:700;font-display:swap;src:url(fonts/barlow-condensed-700.woff2) format("woff2")}
+@font-face{font-family:"Barlow Condensed";font-weight:800;font-display:swap;src:url(fonts/barlow-condensed-800.woff2) format("woff2")}
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#121316);--card:light-dark(#f3f3f5,#1d1e23);--card2:light-dark(#e8e8ec,#272930);--ink:light-dark(#111216,#f2f2f4);--mute:light-dark(#5b5e67,#a2a5ae);--line:light-dark(#dcdde2,#30323a);--red:#e2321c;--redink:light-dark(#c42410,#ff6a52);--blue:light-dark(#1d4fd1,#6a92ff);--bluebg:light-dark(#e6edff,#1c2645);--yel:#f2c230;--grn:light-dark(#137a3e,#4cd38a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;overflow-x:clip;padding-bottom:140px}
+h1,h2,h3,.cond{font-family:"Barlow Condensed",Barlow,sans-serif;line-height:1.05;margin:0}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer;border:0;background:none;padding:0}
+:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+.wrap{max-width:760px;margin:0 auto;padding:0 16px}
+.top{display:flex;align-items:center;justify-content:space-between;padding:12px 16px;max-width:760px;margin:0 auto}
+.logo{font:800 22px/1 "Barlow Condensed",sans-serif;letter-spacing:.5px;display:flex;align-items:center;gap:8px}
+.logo i{display:inline-block;width:12px;height:22px;background:var(--red);border-radius:3px;box-shadow:16px 0 0 var(--blue)}
+.logo span{margin-left:18px}
+.sync{font-size:13px;color:var(--mute)}
+.band{background:var(--red);color:#fff;padding:22px 0 26px}
+.band.blue{background:var(--blue)}
+:root:not([data-theme=light]) .band.blue{background:light-dark(#1d4fd1,#2246b0)}
+.band .k{font-size:14px;opacity:.9;font-weight:600}
+.band h1{font-size:clamp(40px,9vw,56px);font-weight:800;margin:4px 0 10px}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{font-size:13px;font-weight:600;padding:4px 10px;border-radius:99px;background:rgba(255,255,255,.18);color:#fff}
+.chip b{font-weight:700;opacity:.75;margin-left:4px}
+.daysel{display:flex;gap:6px;overflow-x:auto;padding:14px 0 2px;scrollbar-width:none}
+.daysel button{flex:none;min-height:40px;padding:6px 14px;border-radius:99px;border:2px solid rgba(255,255,255,.5);color:#fff;font-weight:600;font-size:14px}
+.daysel button.on{background:#fff;color:var(--red);border-color:#fff}
+.bar{display:flex;gap:10px;flex-wrap:wrap;margin:16px 0}
+.btn{min-height:46px;padding:10px 18px;border-radius:12px;background:var(--card);font-weight:700;display:inline-flex;align-items:center;justify-content:center;gap:6px}
+.btn.pri{background:var(--ink);color:var(--bg)}
+.btn.red{background:var(--red);color:#fff}
+.btn.wide{flex:1 1 180px}
+.btn.sm{min-height:38px;padding:6px 12px;font-size:14px;border-radius:10px}
+.btn.ghost{background:none;border:2px solid var(--line)}
+.btn.danger{color:var(--redink)}
+.ex{background:var(--card);border-radius:16px;padding:14px 16px;margin:12px 0}
+.exh{display:flex;align-items:flex-start;gap:10px}
+.exh .nm{flex:1}
+.exh h3{font-size:22px;font-weight:700}
+.exh h3 button{text-align:left}
+.sub{font-size:14px;color:var(--mute)}
+.tag{display:inline-block;font-size:13px;font-weight:700;padding:2px 8px;border-radius:6px;margin-top:6px}
+.tag.up{background:var(--red);color:#fff}.tag.hold{background:var(--card2)}.tag.down{background:var(--yel);color:#111}.tag.new{background:var(--bluebg);color:var(--blue)}
+.tgt{font:700 20px/1.1 "Barlow Condensed",sans-serif;text-align:right;white-space:nowrap}
+.tgt small{display:block;font:500 13px Barlow,sans-serif;color:var(--mute)}
+.acts{display:flex;gap:6px;margin-top:10px;flex-wrap:wrap}
+.sets{margin-top:10px;display:grid;gap:6px}
+.set{display:grid;grid-template-columns:28px minmax(0,1fr) minmax(0,1fr) 52px;gap:8px;align-items:center;padding:4px;border-radius:12px}
+.set.done{background:var(--bluebg)}
+.set .n{font:700 18px "Barlow Condensed",sans-serif;text-align:center;color:var(--mute)}
+.fld{position:relative}
+.fld input{width:100%;height:48px;border-radius:10px;border:2px solid var(--line);background:var(--bg);padding:0 34px 0 12px;font-size:18px;font-weight:600}
+.fld span{position:absolute;right:10px;top:50%;transform:translateY(-50%);font-size:13px;color:var(--mute);pointer-events:none}
+.ck{width:52px;height:48px;border-radius:10px;border:2px solid var(--line);font-size:22px;font-weight:800;color:var(--mute)}
+.set.done .ck{background:var(--blue);border-color:var(--blue);color:#fff}
+.hd{display:grid;grid-template-columns:28px minmax(0,1fr) minmax(0,1fr) 52px;gap:8px;font-size:12px;color:var(--mute);padding:0 4px}
+.timer{position:fixed;left:0;right:0;bottom:68px;z-index:20;display:none}
+.timer.on{display:block}
+.timer .in{max-width:760px;margin:0 auto 8px;background:var(--ink);color:var(--bg);border-radius:16px;padding:10px 12px;display:flex;align-items:center;gap:10px;box-shadow:0 8px 30px rgba(0,0,0,.25);position:relative;overflow:hidden}
+.timer .t{font:800 30px/1 "Barlow Condensed",sans-serif;flex:1}
+.timer .t small{font:600 13px Barlow,sans-serif;opacity:.7;margin-left:6px}
+.timer button{min-height:40px;padding:0 12px;border-radius:10px;background:rgba(127,127,127,.25);color:inherit;font-weight:700}
+.timer .pg{position:absolute;left:0;bottom:0;height:4px;background:var(--red)}
+.timer.end .in{background:var(--red);color:#fff}
+nav.tabs{position:fixed;left:0;right:0;bottom:0;z-index:21;background:var(--bg);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+nav.tabs .in{max-width:760px;margin:0 auto;display:grid;grid-template-columns:repeat(4,1fr)}
+nav.tabs button{height:64px;font-weight:700;font-size:14px;color:var(--mute);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px}
+nav.tabs button svg{width:22px;height:22px}
+nav.tabs button.on{color:var(--red)}
+.sec{margin:26px 0 10px;font-size:26px;font-weight:800}
+.card{background:var(--card);border-radius:16px;padding:16px;margin:10px 0}
+.row{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+label.f{display:grid;gap:6px;font-weight:600;font-size:14px}
+label.f select,label.f input,textarea{height:46px;border-radius:10px;border:2px solid var(--line);background:var(--bg);padding:0 10px;font-size:16px}
+textarea{height:120px;width:100%;padding:10px;font-size:13px}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px}
+.seg{display:flex;flex-wrap:wrap;gap:6px}
+.seg button{min-height:44px;padding:6px 14px;border-radius:10px;border:2px solid var(--line);font-weight:600}
+.seg button.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.tog{min-height:40px;padding:6px 12px;border-radius:99px;border:2px solid var(--line);font-weight:600;font-size:14px}
+.tog.on{background:var(--blue);border-color:var(--blue);color:#fff}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin:16px 0}
+.stat{background:var(--card);border-radius:14px;padding:12px 14px}
+.stat b{display:block;font:800 36px/1 "Barlow Condensed",sans-serif}
+.stat span{font-size:13px;color:var(--mute)}
+.cal{display:grid;grid-auto-flow:column;grid-template-rows:repeat(7,1fr);gap:4px}
+.cal i{display:block;aspect-ratio:1;border-radius:4px;background:var(--card2)}
+.cal i.on{background:var(--red)}.cal i.act{background:var(--blue)}.cal i.wlk{background:var(--yel)}.cal i.fut{background:none}.cal i.today{outline:2px solid var(--ink)}
+.mbar{display:grid;grid-template-columns:96px minmax(0,1fr) 36px;gap:10px;align-items:center;margin:6px 0;font-size:14px}
+.mbar .tr{height:16px;background:var(--card2);border-radius:5px;position:relative;overflow:hidden}
+.mbar .tr b{position:absolute;inset:0 auto 0 0;background:var(--blue);border-radius:5px}
+.mbar .tr em{position:absolute;top:0;bottom:0;border-left:2px dashed var(--mute);border-right:2px dashed var(--mute);opacity:.6}
+.mbar .v{text-align:right;font-weight:700}
+.vbars{display:flex;align-items:flex-end;gap:4px;height:120px}
+.vbars div{flex:1;background:var(--blue);border-radius:4px 4px 0 0;min-height:2px}
+.vbars div.cur{background:var(--red)}
+.vlab{display:flex;justify-content:space-between;font-size:12px;color:var(--mute);margin-top:4px}
+svg.chart{width:100%;height:220px;display:block}
+.hist{background:var(--card);border-radius:14px;margin:10px 0;overflow:hidden}
+.hist>button{width:100%;text-align:left;padding:14px 16px;display:flex;gap:12px;align-items:center}
+.hist .d{font:800 18px/1.1 "Barlow Condensed",sans-serif;min-width:58px;text-align:center;background:var(--card2);border-radius:10px;padding:6px}
+.hist .d small{display:block;font:600 12px Barlow,sans-serif;color:var(--mute)}
+.hist .body{padding:0 16px 14px}
+.hist table{width:100%;border-collapse:collapse;font-size:14px}
+.hist td{padding:4px 0;border-top:1px solid var(--line);vertical-align:top}
+.hist td:last-child{text-align:right;color:var(--mute)}
+.modal{position:fixed;inset:0;z-index:40;background:rgba(0,0,0,.5);display:none;align-items:flex-end;justify-content:center}
+.modal.on{display:flex}
+.sheet{background:var(--bg);width:100%;max-width:760px;max-height:88vh;overflow:auto;border-radius:20px 20px 0 0;padding:18px 16px 28px}
+.sheet h2{font-size:30px;font-weight:800;margin-bottom:4px}
+.pl{display:grid;gap:4px;margin-top:10px}
+.pl button{text-align:left;padding:10px 12px;border-radius:10px;background:var(--card);display:flex;justify-content:space-between;gap:10px;align-items:center;min-height:48px}
+.pl button small{color:var(--mute);font-size:13px}
+.split{border:2px solid var(--line);border-radius:14px;padding:12px;margin:10px 0}
+.split.next{border-color:var(--red)}
+.split .row input{flex:1;height:44px;border-radius:10px;border:2px solid var(--line);background:var(--bg);padding:0 10px;font-weight:700;font-size:17px}
+.mus{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+details.lib{background:var(--card);border-radius:12px;margin:8px 0;padding:0 14px}
+details.lib summary{min-height:48px;display:flex;align-items:center;font-weight:700;cursor:pointer}
+.lr{display:flex;align-items:center;gap:8px;padding:8px 0;border-top:1px solid var(--line);font-size:15px}
+.lr .nm{flex:1}
+.lr.off .nm{color:var(--mute);text-decoration:line-through}
+.note{font-size:13px;color:var(--mute)}
+.empty{padding:30px 0;text-align:center;color:var(--mute)}
+.toast{position:fixed;left:50%;top:16px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;font-weight:600;z-index:50;display:none;max-width:90vw}
+.toast.on{display:block}
+.pr{display:inline-block;background:var(--yel);color:#111;font-weight:800;font-size:12px;padding:1px 6px;border-radius:5px;margin-left:6px}
+.legend{display:flex;gap:14px;font-size:13px;color:var(--mute);margin-top:6px;flex-wrap:wrap}
+@media(prefers-reduced-motion:no-preference){.set,.tog,.btn{transition:background .15s}}
+body{padding-top:env(safe-area-inset-top);padding-bottom:calc(140px + env(safe-area-inset-bottom))}
+.timer{bottom:calc(68px + env(safe-area-inset-bottom))}
+.sheet{padding-bottom:calc(28px + env(safe-area-inset-bottom))}
+.toast{top:calc(16px + env(safe-area-inset-top))}
+.card a{color:var(--blue)}
+</style>
+</head>
+<body>
+<div class="top"><div class="logo"><i></i><span>AddAPlate</span></div><div class="sync" id="sync">Saved on this device</div></div>
+<div id="install"></div>
+<main id="app"><div class="wrap empty">Loading your training…</div></main>
+<div class="timer" id="timer"><div class="in"><div class="t" id="tt">0:00<small>rest</small></div><button data-a="tm" data-x="-15">−15</button><button data-a="tm" data-x="15">+15</button><button data-a="tskip">Skip</button><div class="pg" id="tpg"></div></div></div>
+<nav class="tabs"><div class="in">
+<button data-a="tab" data-x="today"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M3 9v6M6 6v12M18 6v12M21 9v6M6 12h12"/></svg>Workout</button>
+<button data-a="tab" data-x="history"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>History</button>
+<button data-a="tab" data-x="progress"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M3 20h18M5 16l5-6 4 4 6-8"/></svg>Progress</button>
+<button data-a="tab" data-x="settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>Settings</button>
+</div></nav>
+<div class="modal" id="modal"><div class="sheet" id="sheet"></div></div>
+<div class="toast" id="toast"></div>
+<input type="file" id="file" accept=".json,application/json" hidden>
+<script src="app.js"></script>
+</body>
+</html>
