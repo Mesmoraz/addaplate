@@ -36,6 +36,10 @@ test('a backup restores',()=>{
  const a=load(),s=a.fresh();s.workouts=[day(3,100,[8,8,8])];a.doImport(JSON.stringify(s));
  assert.equal(a.get().workouts.length,1);assert.equal(JSON.parse(a.store['addaplate.v1']).workouts.length,1);
 });
+test('a focus day gives its focus muscles the most exercises',()=>{
+ const a=load(),s=a.fresh();s.split=[{id:'u',name:'Upper B',muscles:['chest','back','shoulders','biceps','triceps'],focus:['back','biceps']}];a.set(a.normalize(s));
+ for(let i=0;i<50;i++){const m=a.generate(0).items.map(x=>a.EX[x.ex].m),n=m.filter(x=>x==='back'||x==='biceps').length;assert.ok(n>m.length/2,m.join())}
+});
 test('offline file list matches app/',()=>{
  const sw=fs.readFileSync(path.join(app,'sw.js'),'utf8'),list=JSON.parse(sw.match(/FILES=(\[.*?\]);/s)[1]).filter(f=>f!=='./').sort();
  const real=fs.readdirSync(app,{recursive:true,withFileTypes:true}).filter(f=>f.isFile()&&f.name!=='sw.js').map(f=>path.relative(app,path.join(f.parentPath,f.name)).replaceAll('\\','/')).sort();

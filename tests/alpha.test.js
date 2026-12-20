@@ -1,0 +1,38 @@
+const test=require('node:test'),assert=require('node:assert/strict'),vm=require('node:vm');
+const {build}=require('../tools/build-alpha.js');
+const html=build(),js=html.slice(html.indexOf('<script>')+8,html.lastIndexOf('</script>'));
+const copy=x=>JSON.parse(JSON.stringify(x));
+// Opens the alpha against a pretend Claude account.
+async function open(remote,local){
+ const el=()=>({innerHTML:'',textContent:'',value:'',style:{},dataset:{},classList:{add(){},remove(){},toggle(){}},addEventListener(){},focus(){},click(){},after(){},before(){}});
+ const els={},store=local?{'overload.v1':JSON.stringify(local)}:{},out={},log=[];
+ const db={collection:()=>({get:async()=>({docs:Object.entries(remote).map(([id,d])=>({id,exists:true,data:()=>copy(d)})),metadata:{fromCache:false}}),
+  doc:id=>({set:async d=>{log.push('set '+id);remote[id]=copy(d)},delete:async()=>{log.push('del '+id);delete remote[id]}})})};
+ const ctx={out,console,setTimeout:()=>0,clearTimeout(){},setInterval:()=>0,claude:{use:async n=>n==='db'?db:n==='user'?{id:async()=>'me'}:null},
+  document:{querySelector:s=>els[s]||(els[s]=el()),querySelectorAll:()=>[],addEventListener(){},body:el()},navigator:{userAgent:'t',language:'en-US'},location:{},matchMedia:()=>({matches:false}),
+  getComputedStyle:()=>({getPropertyValue:()=>''}),ResizeObserver:class{observe(){}disconnect(){}},localStorage:{getItem:k=>store[k]??null,setItem(k,v){store[k]=v},removeItem(){}}};
+ ctx.window=Object.assign(ctx,{scrollY:0,scrollTo(){},addEventListener(){}});
+ const src=js.trim().replace(/\ninitDb\(\);\n\}$/,'\nObject.assign(out,{initDb,push,saveLocal,get:()=>S});}');assert.notEqual(src,js.trim());
+ vm.runInNewContext(src,ctx);await out.initDb();await out.push();
+ return Object.assign(out,{log,remote,sync:()=>els['#sync'].textContent});
+}
+const w=n=>({unit:'lb',ts:1e12+n*1e8,dayName:'Upper A',id:'w'+n,date:'2026-12-0'+n,dur:40,goal:'hypertrophy',items:[{sets:[{r:8,w:100}],ex:'bb_bench',lo:6,hi:10}]});
+const account=()=>({profile:{v:1,updated:5,settings:{goal:'hypertrophy',days:4,unit:'lb'},split:[{id:'a',name:'Upper A',muscles:['chest','back']}],splitIdx:0,exOpts:{},plan:null},
+ 'w-w1':w(1),'w-w2':w(2),'a-x':{id:'x',date:'2026-12-03',ts:1e12,type:'hot_yoga',min:60,note:'',label:''},'walk-2026':{days:{'2026-12-02':{min:30,steps:4000,km:2,src:'fit'}}},'w-odd':{id:'odd'}});
+
+test('existing account data loads and history is not rewritten',async()=>{
+ const a=await open(account());
+ assert.equal(a.get().workouts.length,2);assert.equal(a.get().acts.length,1);assert.equal(a.get().walk['2026-12-02'].steps,4000);
+ assert.deepEqual(a.log,['set profile']);assert.ok(a.remote['w-odd'],'unreadable data must be kept');assert.equal(a.sync(),'Synced');
+ a.log.length=0;await a.push();assert.deepEqual(a.log,[]);
+});
+test('only changes are sent, and deletes go through',async()=>{
+ const a=await open(account());a.log.length=0;
+ a.get().workouts=a.get().workouts.filter(x=>x.id!=='w1');a.get().workouts.unshift(w(4));await a.push();
+ assert.deepEqual(a.log.sort(),['del w-w1','set w-w4']);
+});
+test('workouts and an active session saved only on the phone are kept',async()=>{
+ const plan={id:'p',day:0,dayName:'Upper A',muscles:['chest'],started:123,items:[]};
+ const a=await open(account(),{settings:{},workouts:[w(5)],plan});
+ assert.equal(a.get().workouts.length,3);assert.ok(a.remote['w-w5']);assert.equal(a.get().plan.started,123);
+});

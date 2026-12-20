@@ -364,11 +364,13 @@ const progFrom=g=>{const p=PRESET[g];return{sC:p.sC,rC:[...p.rC],sI:p.sI,rI:[...
 const UP=['chest','back','shoulders','biceps','triceps'],LO=['quads','hamstrings','glutes','calves','abs'],PU=['chest','shoulders','triceps'],PL=['back','biceps','abs'],LG=['quads','hamstrings','glutes','calves'];
 const SPLITS={
  2:[['Full body A',['quads','chest','back','shoulders','hamstrings','abs']],['Full body B',['hamstrings','back','chest','shoulders','quads','biceps','triceps']]],
- 3:[['Full body A',['quads','chest','back','shoulders','triceps','abs']],['Full body B',['hamstrings','back','chest','shoulders','biceps','calves']],['Full body C',['quads','glutes','back','chest','biceps','triceps']]],
+ 3:[['Full body A',['quads','chest','back','shoulders','triceps','abs']],['Full body B',['hamstrings','back','chest','shoulders','biceps','calves']],['Full body C',['quads','glutes','back','chest','shoulders','biceps','triceps']]],
  4:[['Upper A',UP],['Lower A',LO],['Upper B',UP],['Lower B',LO]],
  5:[['Push',PU],['Pull',PL],['Legs',LG],['Upper',UP],['Lower',LO]],
  6:[['Push A',PU],['Pull A',PL],['Legs A',LG],['Push B',PU],['Pull B',PL],['Legs B',LG]]};
-const defSplit=n=>(SPLITS[n]||SPLITS[4]).map(([name,m])=>({id:nid(),name,muscles:[...m]}));
+// what each default day emphasises, so A and B days of the same type train differently
+const FOCUS={'Full body A':['quads','chest'],'Full body B':['hamstrings','back'],'Full body C':['glutes','shoulders'],'Upper A':['chest','shoulders','triceps'],'Upper B':['back','biceps'],'Lower A':['quads'],'Lower B':['glutes','hamstrings'],'Push A':['chest'],'Push B':['shoulders'],'Pull A':['back'],'Pull B':['biceps'],'Legs A':['quads'],'Legs B':['glutes','hamstrings']};
+const defSplit=n=>(SPLITS[n]||SPLITS[4]).map(([name,m])=>({id:nid(),name,muscles:[...m],focus:[...(FOCUS[name]||[])]}));
 const defUnit=()=>{const r=/-([A-Z]{2}|\d{3})\b/.exec(navigator.language||'');return r&&r[1]!=='US'?'kg':'lb'};
 const fresh=()=>({v:1,settings:{ready:false,goal:'hypertrophy',days:4,minutes:60,unit:defUnit(),exCount:0,equip:[...EQP.full],prog:progFrom('hypertrophy')},split:defSplit(4),splitIdx:0,exOpts:{},custom:{},plan:null,workouts:[],acts:[],walk:{}});
 
@@ -383,7 +385,7 @@ function normalize(o){
  s.prog=Object.assign(progFrom(s.goal in PRESET?s.goal:'hypertrophy'),(o.settings||{}).prog||{});
  if(!(s.goal in PRESET))s.goal='hypertrophy';
  if(!Array.isArray(s.equip))s.equip=[...EQP.full];
- const split=Array.isArray(o.split)&&o.split.length?o.split.map(d=>({id:d.id||nid(),name:String(d.name||'Day'),muscles:(d.muscles||[]).filter(m=>m in MUS)})):f.split;
+ const split=Array.isArray(o.split)&&o.split.length?o.split.map(d=>({id:d.id||nid(),name:String(d.name||'Day'),muscles:(d.muscles||[]).filter(m=>m in MUS),focus:Array.isArray(d.focus)&&!(d.name==='Upper A'&&d.focus+''==='chest,shoulders')?d.focus.filter(m=>m in MUS):[...(FOCUS[String(d.name||'')]||[])]})):f.split;
  const ws=Array.isArray(o.workouts)?o.workouts.filter(w=>w&&w.id&&Array.isArray(w.items)):[];
  ws.sort((a,b)=>b.ts-a.ts);
  const custom=o.custom&&typeof o.custom==='object'?o.custom:{};Object.entries(custom).forEach(([id,c])=>{if(!EX[id]||EX[id].custom)addCustom(id,c)});
@@ -447,8 +449,9 @@ function generate(di){
  const sameSet=new Set(same?same.items.map(i=>i.ex):[]),recentSet=new Set(recent&&recent!==same?recent.items.map(i=>i.ex):[]);
  const hasH=new Set();S.workouts.forEach(w=>w.items.forEach(i=>hasH.add(i.ex)));
  const mus=day.muscles.filter(m=>m in MUS).sort((a,b)=>(BIG.includes(b)-BIG.includes(a))||(rd(b)-rd(a)));
- const big=mus.filter(m=>BIG.includes(m));
- const q=[...mus.map(m=>[m,BIG.includes(m)?true:false]),...big.map(m=>[m,null]),...mus.map(m=>[m,false]),...big.map(m=>[m,null]),...mus.map(m=>[m,null])];
+  const big=mus.filter(m=>BIG.includes(m)),foc=(day.focus||[]).filter(m=>mus.includes(m)),oth=mus.filter(m=>!foc.includes(m));
+ // focus muscles fill about two thirds of the slots (up to 3 each); every other muscle then gets one
+ const q=foc.length?(()=>{const fq=[];for(let r=0;r<3;r++)foc.forEach(m=>{const bg=BIG.includes(m);if(r===1&&!bg)return;fq.push([m,bg?(r===0?true:r===1?null:false):(r===0?false:null)])});const fN=Math.min(fq.length,Math.max(foc.length,Math.ceil(n*.65)));return[...fq.slice(0,fN),...oth.map(m=>[m,BIG.includes(m)?null:false]),...fq.slice(fN),...oth.map(m=>[m,null])]})():[...mus.map(m=>[m,BIG.includes(m)?true:false]),...big.map(m=>[m,null]),...mus.map(m=>[m,false]),...big.map(m=>[m,null]),...mus.map(m=>[m,null])];
  const chosen=[];
  for(const[m,wantC]of q){
   if(chosen.length>=n)break;
@@ -460,8 +463,8 @@ function generate(di){
   for(const e of c){let s=Math.random()*1.6;if(wantC!==null&&e.c===wantC)s+=2.2;if(sameSet.has(e.id))s+=1.5;if(hasH.has(e.id))s+=.6;if(recentSet.has(e.id))s-=.8;if(S.exOpts[e.id]&&S.exOpts[e.id].fav)s+=1.5;if(STAPLE.has(e.id))s+=1.1;if(e.rare)s-=1.5;if(used.has(pattern(e)))s-=3;if(e.bw&&S.settings.goal==='strength')s-=.6;if(s>bs){bs=s;best=e}}
   chosen.push(best.id);
  }
- chosen.sort((a,b)=>(EX[b].c-EX[a].c));
- return{id:nid(),day:di,dayName:day.name,muscles:[...day.muscles],items:chosen.map(mkItem),started:0};
+ const rk=id=>(EX[id].c?0:2)+(foc.includes(EX[id].m)?0:1);chosen.sort((a,b)=>rk(a)-rk(b));
+ return{id:nid(),day:di,dayName:day.name,muscles:[...day.muscles],focus:foc,fv:2,items:chosen.map(mkItem),started:0};
 }
 function setProblem(it,s){
  const e=EX[it.ex],max=S.settings.unit==='kg'?1000:2000;
@@ -528,9 +531,9 @@ function viewToday(){
  const totalSets=p.items.reduce((a,i)=>a+i.sets.length,0);
  const mins=Math.round(p.items.reduce((a,i)=>a+i.sets.length*(i.rest+45),0)/60);
  return`<section class="band"><div class="wrap">
-  <div class="k">${p.day===S.splitIdx%S.split.length?'Up next':'Picked'} · day ${p.day+1} of ${S.split.length} · ${esc(PRESET[S.settings.goal].label)}</div>
+  <div class="k">${p.day===S.splitIdx%S.split.length?'Up next':'Picked'} · day ${p.day+1} of ${S.split.length} · ${esc(PRESET[S.settings.goal].label)}${p.focus&&p.focus.length?' · '+p.focus.map(m=>MUS[m]).join(' + ')+' focus':''}</div>
   <h1>${esc(p.dayName)}</h1>
-  <div class="chips">${p.muscles.map(m=>`<span class="chip">${MUS[m]}${rest(m)!=null?`<b>${rest(m)===0?'today':rest(m)+'d'}</b>`:''}</span>`).join('')}</div>
+  <div class="chips">${[...p.muscles].sort((a,b)=>(p.focus||[]).includes(b)-(p.focus||[]).includes(a)).map(m=>`<span class="chip${(p.focus||[]).includes(m)?' foc':''}">${MUS[m]}${rest(m)!=null?`<b>${rest(m)===0?'today':rest(m)+'d'}</b>`:''}</span>`).join('')}</div>
   <div class="daysel" role="group" aria-label="Choose day">${S.split.map((d,i)=>`<button class="${i===p.day?'on':''}" data-a="day" data-i="${i}">${esc(d.name)}</button>`).join('')}</div>
  </div></section>
  <div class="wrap">
@@ -671,6 +674,7 @@ function viewSettings(){
  ${S.split.map((d,i)=>`<div class="split ${i===S.splitIdx%S.split.length?'next':''}"><div class="row"><input data-sn="${i}" value="${esc(d.name)}" aria-label="Day ${i+1} name">
   <button class="btn sm" data-a="sup" data-i="${i}" ${i?'':'disabled'} aria-label="Move day up">↑</button><button class="btn sm" data-a="sdown" data-i="${i}" ${i<S.split.length-1?'':'disabled'} aria-label="Move day down">↓</button><button class="btn sm ghost danger" data-a="sdel" data-i="${i}" ${S.split.length>1?'':'disabled'}>Delete</button></div>
   <div class="mus">${Object.entries(MUS).map(([m,l])=>`<button class="tog ${d.muscles.includes(m)?'on':''}" data-a="smus" data-i="${i}" data-x="${m}" aria-pressed="${d.muscles.includes(m)}">${l}</button>`).join('')}</div>
+  <div class="note" style="margin-top:10px">Focus: these lead and get most of the exercises; other muscles get one each</div><div class="mus" style="margin-top:6px">${d.muscles.filter(m=>m in MUS).map(m=>{const on=(d.focus||[]).includes(m);return`<button class="tog ${on?'on':''}" data-a="sfoc" data-i="${i}" data-x="${m}" aria-pressed="${on}">${MUS[m]}</button>`}).join('')}</div>
   <div class="row" style="margin-top:10px"><span class="note">${i===S.splitIdx%S.split.length?'Next workout':'Day '+(i+1)}</span>${i===S.splitIdx%S.split.length?'':`<button class="btn sm" data-a="snext" data-i="${i}">Make this next</button>`}</div></div>`).join('')}
  <div class="bar"><button class="btn ghost" data-a="sadd">+ Add day</button><button class="btn ghost" data-a="sreset">Reset to default</button></div>
  <h2 class="sec">Exercise library</h2>
@@ -975,9 +979,10 @@ document.addEventListener('click',ev=>{
   case'eq':{const e=S.settings.equip,k=e.indexOf(x);k<0?e.push(x):e.splice(k,1);regenIfIdle();save();render();break}
   case'eqp':S.settings.equip=[...EQP[x]];regenIfIdle();save();render();toast('Equipment updated — workout rebuilt');break;
   case'smus':{const m=S.split[i].muscles,k=m.indexOf(x);k<0?m.push(x):m.splice(k,1);regenIfIdle();save();render();break}
+  case'sfoc':{const d=S.split[i];d.focus=d.focus||[];const k=d.focus.indexOf(x);k<0?d.focus.push(x):d.focus.splice(k,1);regenIfIdle();save();render();break}
   case'sup':case'sdown':{const j=a==='sup'?i-1:i+1,n=S.splitIdx%S.split.length;[S.split[i],S.split[j]]=[S.split[j],S.split[i]];if(n===i)S.splitIdx=j;else if(n===j)S.splitIdx=i;regenIfIdle();save();render();break}
   case'sdel':S.split.splice(i,1);S.splitIdx=S.splitIdx%S.split.length;if(S.plan&&!S.plan.started)S.plan=generate(S.splitIdx);save();render();break;
-  case'sadd':S.split.push({id:nid(),name:'Day '+(S.split.length+1),muscles:['chest','back']});save();render();break;
+  case'sadd':S.split.push({id:nid(),name:'Day '+(S.split.length+1),muscles:['chest','back'],focus:[]});save();render();break;
   case'sreset':S.split=defSplit(S.settings.days);S.splitIdx=0;if(!S.plan||!S.plan.started)S.plan=generate(0);save();render();break;
   case'snext':S.splitIdx=i;if(!S.plan||!S.plan.started)S.plan=generate(i);save();render();toast(S.split[i].name+' is up next');break;
   case'export':exportBackup();break;
@@ -1024,7 +1029,7 @@ document.addEventListener('change',ev=>{
 $('#file').addEventListener('change',ev=>{const f=ev.target.files[0];if(!f)return;const g=gMode;f.text().then(t=>g==='csv'?csvImport(t):g==='fit'?fitImport(t):doImport(t));ev.target.value=''});
 document.addEventListener('keydown',ev=>{if(ev.key==='Escape'&&modal)closeModal()});
 
-if(!S.plan)S.plan=generate(S.splitIdx);
+if(!S.plan)S.plan=generate(S.splitIdx);else if(!S.plan.started&&S.plan.fv!==2)regenIfIdle();
 render();
 setupInstall();
 }
