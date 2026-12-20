@@ -771,7 +771,8 @@ function setupInstall(){
   const p=installEv;installEv=null;if(p){await p.prompt();drawInstall();if(tab==='settings')render()}
  });
  if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});
- if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+ // Skipped on localhost so edits show up right away. Add ?sw to the address to test offline use there.
+ if('serviceWorker'in navigator&&(location.hostname!=='localhost'||/[?&]sw\b/.test(location.search)))navigator.serviceWorker.register('sw.js').catch(()=>{});
 }
 
 /* ---------- workout CSV import ---------- */

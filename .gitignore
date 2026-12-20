@@ -1,0 +1,7 @@
+.DS_Store
+Thumbs.db
+*.zip
+settings.local.json
+# Workout exports and backups never belong in this public repository
+*.csv
+*-backup-*.json

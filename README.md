@@ -15,9 +15,22 @@ Open the site on your phone and tap **Open the app**.
 - **iPhone:** in Safari, tap Share, then Add to Home Screen. Do this before importing anything, because the installed app keeps its own data.
 - **Android:** in Chrome, open the menu, then Install app.
 
-## Host your own copy
+## Develop
 
-It is a static site with no build step needed. Fork this repository, then turn on Pages under Settings > Pages. The home page is `index.html` and the app is in `app/`. If you edit anything in `app/`, change the cache name in `app/sw.js` so installed copies update.
+There is nothing to install or build. Edit the files, then:
+
+```
+python -m http.server 8766     # open http://localhost:8766
+node --test                    # run the tests
+```
+
+- `index.html` is the home page
+- `app/` is the workout app (`app.js` holds all the logic)
+- `tools/social.html` is the source for the link preview image
+
+## Publish
+
+Every push to `main` runs the tests and, if they pass, updates the live site. Installed copies pick up the new version after the app is fully closed and reopened. To host your own copy, fork this repository and set Settings > Pages > Source to **GitHub Actions**.
 
 ## Good to know
 
