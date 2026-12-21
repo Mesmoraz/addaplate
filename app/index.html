@@ -90,7 +90,7 @@ button{cursor:pointer;border:0;background:none;padding:0}
 .timer button{min-height:40px;padding:0 12px;border-radius:10px;background:rgba(127,127,127,.25);color:inherit;font-weight:700}
 .timer .pg{position:absolute;left:0;bottom:0;height:4px;background:var(--red)}
 .timer.end .in{background:var(--red);color:#fff}
-nav.tabs{position:fixed;left:0;right:0;bottom:0;z-index:21;background:var(--bg);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+nav.tabs{position:fixed;left:0;right:0;bottom:0;z-index:21;background:var(--bg);border-top:1px solid var(--line);padding-bottom:var(--safe-area-inset-bottom, env(safe-area-inset-bottom))}
 nav.tabs .in{max-width:760px;margin:0 auto;display:grid;grid-template-columns:repeat(4,1fr)}
 nav.tabs button{height:64px;font-weight:700;font-size:14px;color:var(--mute);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px}
 nav.tabs button svg{width:22px;height:22px}
@@ -155,10 +155,10 @@ details.lib summary{min-height:48px;display:flex;align-items:center;font-weight:
 .pr{display:inline-block;background:var(--yel);color:#111;font-weight:800;font-size:12px;padding:1px 6px;border-radius:5px;margin-left:6px}
 .legend{display:flex;gap:14px;font-size:13px;color:var(--mute);margin-top:6px;flex-wrap:wrap}
 @media(prefers-reduced-motion:no-preference){.set,.tog,.btn{transition:background .15s}}
-body{padding-top:env(safe-area-inset-top);padding-bottom:calc(140px + env(safe-area-inset-bottom))}
-.timer{bottom:calc(68px + env(safe-area-inset-bottom))}
-.sheet{padding-bottom:calc(28px + env(safe-area-inset-bottom))}
-.toast{top:calc(16px + env(safe-area-inset-top))}
+body{padding-top:var(--safe-area-inset-top, env(safe-area-inset-top));padding-bottom:calc(140px + var(--safe-area-inset-bottom, env(safe-area-inset-bottom)))}
+.timer{bottom:calc(68px + var(--safe-area-inset-bottom, env(safe-area-inset-bottom)))}
+.sheet{padding-bottom:calc(28px + var(--safe-area-inset-bottom, env(safe-area-inset-bottom)))}
+.toast{top:calc(16px + var(--safe-area-inset-top, env(safe-area-inset-top)))}
 .card a{color:var(--blue)}
 </style>
 </head>

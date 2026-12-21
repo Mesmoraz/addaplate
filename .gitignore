@@ -8,3 +8,13 @@ settings.local.json
 # Old working files and the built alpha
 _old/
 _alpha/
+
+# Mobile build output
+mobile/node_modules/
+mobile/www/
+*.jks
+*.keystore
+*.p12
+*.p8
+*.mobileprovision
+mobile/test/out/

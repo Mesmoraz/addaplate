@@ -10,7 +10,7 @@ function build(){
  js=js.slice(0,a)+read('tools/alpha-sync.js')+js.slice(b);
  js=sub(js,"const LS='addaplate.v1'","const LS='overload.v1'"); // the name this phone already uses
  js=js.replace(/const isApp=.*\n/,'const isApp=()=>true;\n');
- js=sub(js,'\nsetupInstall();\n','\ninitDb();\n');
+ js=sub(js,'\nsetupInstall();\nstartNative();\n','\ninitDb();\n');
  js=sub(js,'\n try{\n  const f=new File(',"\n try{const d=window.claude&&await window.claude.use('downloads');if(d){await d.save({filename:name,data});toast('Backup saved');return}}catch(e){}\n try{\n  const f=new File(");
  js=sub(js,'Saved only on this device. Nothing is uploaded. Clearing browser data or deleting the app can erase it, so export a backup now and then.',"${col?'Saved privately to your Claude account, so it follows you across devices. Only you can see it.':'Saved on this device. Open it while signed in to Claude to keep it in your account.'}");
  js=sub(js,'href="privacy.html"',`target="_blank" rel="noopener" href="${SITE}privacy.html"`);js=sub(js,'href="LICENSE.txt"',`target="_blank" rel="noopener" href="${SITE}LICENSE.txt"`);

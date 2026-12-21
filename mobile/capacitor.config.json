@@ -1,0 +1,7 @@
+{
+ "appId": "io.github.mesmoraz.addaplate",
+ "appName": "AddAPlate",
+ "webDir": "www",
+ "backgroundColor": "#121316",
+ "plugins": { "LocalNotifications": { "iconColor": "#E2321C", "smallIcon": "ic_stat_plates", "presentationOptions": [] } }
+}

@@ -397,6 +397,7 @@ function normalize(o){
 /* ---------- storage: this device only ---------- */
 let saveFailed=false;
 function saveLocal(){
+ keepCopy();
  try{localStorage.setItem(LS,JSON.stringify(S));if(saveFailed){saveFailed=false;setSync('Saved on this device')}}
  catch(e){if(!saveFailed){saveFailed=true;setSync('Not saved');toast('Could not save on this device. Export a backup in Settings.')}}
 }
@@ -487,6 +488,41 @@ function changeUnit(to){
 function regenIfIdle(){if(!S.plan||!S.plan.started){const di=S.plan?Math.min(S.plan.day,S.split.length-1):S.splitIdx%S.split.length;S.plan=generate(Math.max(0,di))}}
 function bestE1(id,excludeId){let b=0;for(const s of sessions(id))if(s.id!==excludeId)for(const x of s.sets)b=Math.max(b,e1(x.w,x.r));return b}
 
+/* ---------- store apps (Android and iPhone) ---------- */
+const CAP=window.Capacitor&&window.Capacitor.isNativePlatform&&window.Capacitor.isNativePlatform()?window.Capacitor:null;
+const native=(plugin,method,opt)=>CAP?CAP.nativePromise(plugin,method,opt||{}):Promise.reject(new Error('web'));
+const COPY={path:'addaplate.json',directory:'DATA',encoding:'utf8'};
+let copyT=null,copyReady=!CAP;
+// The phone can clear web storage when space is low, so the store apps also keep the data in a private file.
+function keepCopy(now){if(!CAP||!copyReady)return;clearTimeout(copyT);const go=()=>native('Filesystem','writeFile',{...COPY,data:JSON.stringify(S)}).catch(()=>{});if(now)go();else copyT=setTimeout(go,500)}
+async function startNative(){
+ if(!CAP)return;
+ let had=null;try{had=localStorage.getItem(LS)}catch(e){}
+ if(!had)try{const f=await native('Filesystem','readFile',COPY);S=normalize(JSON.parse(f.data));if(!S.plan)S.plan=generate(S.splitIdx);render()}catch(e){}
+ copyReady=true;saveLocal();
+ document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')keepCopy(true);else checkExact()});
+ CAP.nativeCallback('App','addListener',{eventName:'backButton'},()=>{if(modal)closeModal();else if(tab!=='today'){tab='today';render();window.scrollTo(0,0)}else native('App','minimizeApp')});
+ checkExact();
+}
+// Android only fires alerts on time if the person allows it.
+let exactOff=false;
+async function checkExact(){if(!CAP||CAP.getPlatform()!=='android')return;try{const r=await native('LocalNotifications','checkExactNotificationSetting'),off=r.exact_alarm!=='granted';if(off!==exactOff){exactOff=off;if(tab==='settings')render()}}catch(e){}}
+let alertEnd=0,alertJob=Promise.resolve(),asked=false;
+// Keeps one "rest is over" alert in step with the timer, so it reaches a locked phone.
+function restAlert(){
+ if(!CAP)return;
+ let end=T&&!T.rang?T.end:0;if(end&&end-Date.now()<1500&&document.visibilityState==='visible')end=0;
+ if(end===alertEnd)return;alertEnd=end;
+ alertJob=alertJob.then(async()=>{
+  await native('LocalNotifications','cancel',{notifications:[{id:1}]});
+  if(!end||end!==alertEnd||end<=Date.now())return;
+  let p=await native('LocalNotifications','checkPermissions');
+  if(p.display!=='granted'&&p.display!=='denied'&&!asked){asked=true;p=await native('LocalNotifications','requestPermissions')}
+  if(p.display==='granted'&&end===alertEnd)await native('LocalNotifications','schedule',{notifications:[{id:1,title:'Rest is over',body:'Time for your next set.',channelId:'rest',schedule:{at:new Date(end),allowWhileIdle:true}}]});
+ }).catch(()=>{});
+}
+if(CAP&&CAP.getPlatform()==='android')native('LocalNotifications','createChannel',{id:'rest',name:'Rest timer',importance:4,vibration:true}).catch(()=>{});
+
 /* ---------- timer ---------- */
 let T=null,actx=null;
 function beep(){try{if(!actx)return;const t=actx.currentTime;[0,.22,.44].forEach(d=>{const o=actx.createOscillator(),g=actx.createGain();o.frequency.value=d>.4?1175:880;g.gain.setValueAtTime(.0001,t+d);g.gain.exponentialRampToValueAtTime(.3,t+d+.02);g.gain.exponentialRampToValueAtTime(.0001,t+d+.18);o.connect(g).connect(actx.destination);o.start(t+d);o.stop(t+d+.2)})}catch(e){}try{navigator.vibrate&&navigator.vibrate([200,100,200])}catch(e){}}
@@ -497,9 +533,10 @@ function tick(){
   el.className='timer on'+(left<=0?' end':'');
   const a=Math.abs(left);$('#tt').innerHTML=`${left<0?'+':''}${Math.floor(a/60)}:${pad(a%60)}<small>${left<=0?'rest done — go':'rest'}</small>`;
   $('#tpg').style.width=Math.max(0,Math.min(100,100*(1-(T.end-Date.now())/(T.total*1000))))+'%';
-  if(left<=0&&!T.rang){T.rang=true;beep()}
+  if(left<=0&&!T.rang){T.rang=true;if(!CAP||left>-3){beep();if(CAP)native('Haptics','notification',{type:'SUCCESS'}).catch(()=>{})}}
   if(left<-90)T=null;
  }else el.className='timer';
+ restAlert();
  const ee=$('#elapsed');if(ee&&S.plan&&S.plan.started){const m=Math.floor((Date.now()-S.plan.started)/60000);ee.textContent=`${Math.floor(m/60)?Math.floor(m/60)+'h ':''}${m%60}m in`}
 }
 const tickTimer=setInterval(tick,250);
@@ -685,6 +722,7 @@ function viewSettings(){
  <div class="bar"><button class="btn" data-a="export">Export backup</button><button class="btn" data-a="import">Import file</button><button class="btn" data-a="paste">Paste backup</button></div>
  <div class="bar"><button class="btn red" data-a="csv">Import workouts (CSV)</button><button class="btn red" data-a="fit">Import Google Fit (Takeout)</button></div>
  <div class="bar"><button class="btn ghost danger" data-a="wipe">${confirmKey==='wipe'?'Tap again: erase everything':'Erase all data'}</button></div></div>
+ ${exactOff?`<h2 class="sec">Rest alerts</h2><div class="card"><div class="sub">Android may deliver rest alerts late while your phone is locked. Allow alarms and reminders to get them on time.</div><div class="bar" style="margin-bottom:0"><button class="btn" data-a="exact">Allow on-time alerts</button></div></div>`:''}
  ${isApp()?'':`<h2 class="sec">Install</h2><div class="card">${installHtml()}</div>`}
  <h2 class="sec">About</h2>
  <div class="card"><div class="sub">AddAPlate is free and open source. It is a training log, not medical advice. Talk to a doctor before starting a new program, and stop if something hurts.</div>
@@ -741,6 +779,10 @@ function toast(t){const el=$('#toast');el.textContent=t;el.classList.add('on');c
 /* ---------- backup + install ---------- */
 async function exportBackup(){
  const data=JSON.stringify({app:'addaplate',exported:new Date().toISOString(),...S},null,1),name=`addaplate-backup-${ymd(new Date())}.json`;
+ if(CAP)try{
+  const f=await native('Filesystem','writeFile',{path:name,data,directory:'CACHE',encoding:'utf8'});
+  await native('Share','share',{title:name,files:[f.uri]}).catch(()=>{});return;
+ }catch(e){}
  try{
   const f=new File([data],name,{type:'application/json'});
   if(matchMedia('(pointer:coarse)').matches&&navigator.canShare&&navigator.canShare({files:[f]})){
@@ -750,7 +792,7 @@ async function exportBackup(){
  }catch(e){textModal('Backup','Copy this text and keep it somewhere safe. Paste it back with "Paste backup".',data,true)}
 }
 let installEv=null;
-const isApp=()=>matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
+const isApp=()=>!!CAP||matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
 const isIOS=()=>/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
 function installHtml(){
  const why='<div class="sub">Opens full screen with its own icon and works offline.</div>';
@@ -776,7 +818,7 @@ function setupInstall(){
  });
  if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});
  // Skipped on localhost so edits show up right away. Add ?sw to the address to test offline use there.
- if('serviceWorker'in navigator&&(location.hostname!=='localhost'||/[?&]sw\b/.test(location.search)))navigator.serviceWorker.register('sw.js').catch(()=>{});
+ if(!CAP&&'serviceWorker'in navigator&&(location.hostname!=='localhost'||/[?&]sw\b/.test(location.search)))navigator.serviceWorker.register('sw.js').catch(()=>{});
 }
 
 /* ---------- workout CSV import ---------- */
@@ -961,7 +1003,7 @@ document.addEventListener('click',ev=>{
   case'up':case'down':{const j=a==='up'?i-1:i+1;[P.items[i],P.items[j]]=[P.items[j],P.items[i]];save();render();break}
   case'check':{const it=P.items[i],s=it.sets[+b.dataset.j];
    try{actx=actx||new (window.AudioContext||window.webkitAudioContext)();actx.resume&&actx.resume()}catch(e){}
-   if(!s.done){const bad=setProblem(it,s);if(bad){showProblem(bad,i,b.dataset.j);break}if(s.w==null||s.w==='')s.w=0;s.done=true;startTimer(it.rest)}else s.done=false;
+   if(!s.done){const bad=setProblem(it,s);if(bad){showProblem(bad,i,b.dataset.j);break}if(s.w==null||s.w==='')s.w=0;s.done=true;startTimer(it.rest);if(CAP)native('Haptics','impact',{style:'LIGHT'}).catch(()=>{})}else s.done=false;
    save();render();break}
   case'addset':{const it=P.items[i],l=it.sets[it.sets.length-1];it.sets.push({tw:l.tw,tr:l.tr,w:l.w,r:l.r,done:false});save();render();break}
   case'delset':P.items[i].sets.pop();save();render();break;
@@ -986,6 +1028,7 @@ document.addEventListener('click',ev=>{
   case'sreset':S.split=defSplit(S.settings.days);S.splitIdx=0;if(!S.plan||!S.plan.started)S.plan=generate(0);save();render();break;
   case'snext':S.splitIdx=i;if(!S.plan||!S.plan.started)S.plan=generate(i);save();render();toast(S.split[i].name+' is up next');break;
   case'export':exportBackup();break;
+  case'exact':native('LocalNotifications','changeExactNotificationSetting').then(checkExact,()=>{});break;
   case'copy':{const t=$('#tx');navigator.clipboard.writeText(t.value).then(()=>toast('Copied'),()=>{t.select();toast('Select all and copy')});break}
   case'import':gMode='json';$('#file').accept='.json,application/json';$('#file').click();break;
   case'csv':csvModal();break;
@@ -1032,4 +1075,5 @@ document.addEventListener('keydown',ev=>{if(ev.key==='Escape'&&modal)closeModal(
 if(!S.plan)S.plan=generate(S.splitIdx);else if(!S.plan.started&&S.plan.fv!==2)regenIfIdle();
 render();
 setupInstall();
+startNative();
 }
