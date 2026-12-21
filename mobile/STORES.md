@@ -36,6 +36,8 @@ Free and open source. No account, no ads, and your workouts stay on your phone.
 
 AddAPlate is a training log, not medical advice. Talk to a doctor before starting a new program.
 
+**Pictures:** `mobile/store/`, made by `node tools/store-shots.js` with made-up workouts. Google Play also takes `app/icons/icon-512.png` as the icon.
+
 ## Store questions
 
 | Question | Answer |
