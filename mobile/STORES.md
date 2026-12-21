@@ -52,6 +52,15 @@ AddAPlate is a training log, not medical advice. Talk to a doctor before startin
 
 **Note for Apple's reviewer:** AddAPlate runs entirely on the device, with no website or account behind it. It creates each workout and works out the next weight and reps from the person's own history. To see the rest alert: tap Build my workout, Start workout, enter a weight, check off a set, allow notifications, then lock the phone.
 
+## Google Play, step by step
+
+1. Open a personal Play Console account, pay the fee, and finish the ID and Android device checks.
+2. Create an app: name AddAPlate, type App, Free. Accept Play App Signing.
+3. Fill in "Set up your app" from the tables above.
+4. Run `powershell -ExecutionPolicy Bypass -File tools/sign-android.ps1` and upload `_alpha/addaplate-play.aab` to a closed test.
+5. Add testers' Google account emails and send them the opt-in link. At least 12 must stay opted in for 14 days in a row.
+6. Apply for production access, then release.
+
 ## Signing
 
-Upload keys never go in this repository. The Android release build signs itself when `UPLOAD_KEYSTORE` (file path, key alias `upload`) and `UPLOAD_KEYSTORE_PASSWORD` are set. Without them the bundle is unsigned and Google Play won't accept it.
+`tools/sign-android.ps1` takes the newest Android build that passed on GitHub and signs it with your upload key. The first run creates the key in `addaplate-keys` in your home folder and asks for a password. Back up that folder and password. Keys never go in this repository.
