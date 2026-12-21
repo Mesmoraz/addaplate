@@ -17,4 +17,4 @@ mobile/www/
 *.p12
 *.p8
 *.mobileprovision
-mobile/test/out/
+mobile/e2e/out/

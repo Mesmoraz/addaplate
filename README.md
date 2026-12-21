@@ -32,6 +32,10 @@ node --test                    # run the tests
 
 The alpha is the same app built as a single page for Claude, where data syncs to a private account. `node tools/build-alpha.js` writes it to `_alpha/`. Only storage differs (`tools/alpha-sync.js`), so make every other change in `app/`.
 
+## Phone apps
+
+`mobile/` packs `app/` into the Android and iPhone apps. See [mobile/STORES.md](mobile/STORES.md).
+
 ## Publish
 
 Every push to `main` runs the tests and, if they pass, updates the live site. Installed copies pick up the new version after the app is fully closed and reopened. To host your own copy, fork this repository and set Settings > Pages > Source to **GitHub Actions**.

@@ -50,10 +50,10 @@ jobs:
           arch: x86_64
           profile: pixel_7
           disable-animations: true
-          script: node mobile/test/android.js
+          script: node mobile/e2e/android.js
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: android-screens, path: mobile/test/out }
+        with: { name: android-screens, path: mobile/e2e/out }
   ios:
     runs-on: macos-26
     timeout-minutes: 30
