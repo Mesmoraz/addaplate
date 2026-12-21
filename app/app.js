@@ -512,6 +512,8 @@ let alertEnd=0,alertJob=Promise.resolve(),asked=false;
 function restAlert(){
  if(!CAP)return;
  let end=T&&!T.rang?T.end:0;if(end&&end-Date.now()<1500&&document.visibilityState==='visible')end=0;
+ // In the background the page may keep ticking. Leave the alert alone there; it clears when the app is opened again.
+ if(!end&&document.visibilityState==='hidden')return;
  if(end===alertEnd)return;alertEnd=end;
  alertJob=alertJob.then(async()=>{
   await native('LocalNotifications','cancel',{notifications:[{id:1}]});
@@ -533,7 +535,7 @@ function tick(){
   el.className='timer on'+(left<=0?' end':'');
   const a=Math.abs(left);$('#tt').innerHTML=`${left<0?'+':''}${Math.floor(a/60)}:${pad(a%60)}<small>${left<=0?'rest done — go':'rest'}</small>`;
   $('#tpg').style.width=Math.max(0,Math.min(100,100*(1-(T.end-Date.now())/(T.total*1000))))+'%';
-  if(left<=0&&!T.rang){T.rang=true;if(!CAP||left>-3){beep();if(CAP)native('Haptics','notification',{type:'SUCCESS'}).catch(()=>{})}}
+  if(left<=0&&!T.rang){T.rang=true;if(!CAP||(left>-3&&document.visibilityState==='visible')){beep();if(CAP)native('Haptics','notification',{type:'SUCCESS'}).catch(()=>{})}}
   if(left<-90)T=null;
  }else el.className='timer';
  restAlert();
