@@ -391,7 +391,7 @@ function normalize(o){
  const custom=o.custom&&typeof o.custom==='object'?o.custom:{};Object.entries(custom).forEach(([id,c])=>{if(!EX[id]||EX[id].custom)addCustom(id,c)});
  const acts=Array.isArray(o.acts)?o.acts.filter(a=>a&&a.id&&a.date&&+a.min>0):[];acts.sort((a,b)=>b.ts-a.ts);
  const walk={};if(o.walk&&typeof o.walk==='object')for(const[k,v]of Object.entries(o.walk))if(/^\d{4}-\d{2}-\d{2}$/.test(k)&&v&&typeof v==='object')walk[k]={min:+v.min||0,steps:+v.steps||0,km:+v.km||0,src:v.src||'manual'};
- return{v:1,settings:s,custom,acts,walk,split,splitIdx:(+o.splitIdx||0)%split.length,exOpts:o.exOpts&&typeof o.exOpts==='object'?o.exOpts:{},plan:o.plan&&Array.isArray(o.plan.items)?o.plan:null,workouts:ws};
+ return{v:1,settings:s,custom,acts,walk,split,splitIdx:(+o.splitIdx||0)%split.length,exOpts:o.exOpts&&typeof o.exOpts==='object'?o.exOpts:{},plan:o.plan&&Array.isArray(o.plan.items)?o.plan:null,workouts:ws,...(o.ended&&o.ended.plan&&Array.isArray(o.ended.plan.items)?{ended:o.ended}:{})};
 }
 
 /* ---------- storage: this device only ---------- */
@@ -402,6 +402,7 @@ function saveLocal(){
  catch(e){if(!saveFailed){saveFailed=true;setSync('Not saved');toast('Could not save on this device. Export a backup in Settings.')}}
 }
 const save=saveLocal,putW=saveLocal,delW=saveLocal,putA=saveLocal,delA=saveLocal,putWalk=saveLocal;
+const mayEnd=()=>true;
 const walkYears=()=>[...new Set(Object.keys(S.walk).map(k=>k.slice(0,4)))];
 function setSync(t){$('#sync').textContent=t}
 
@@ -513,7 +514,7 @@ function keepCopy(now){if(!CAP||!copyReady)return;clearTimeout(copyT);const go=(
 async function startNative(){
  if(!CAP)return;
  let had=null;try{had=localStorage.getItem(LS)}catch(e){}
- if(!had)try{const f=await native('Filesystem','readFile',COPY);S=normalize(JSON.parse(f.data));if(!S.plan)S.plan=generate(S.splitIdx);render()}catch(e){}
+ if(!had)try{const f=await native('Filesystem','readFile',COPY);S=normalize(JSON.parse(f.data));if(!S.plan)S.plan=generate(S.splitIdx);render();checkIdle(true)}catch(e){}
  copyReady=true;saveLocal();
  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')keepCopy(true);else checkExact()});
  CAP.nativeCallback('App','addListener',{eventName:'backButton'},()=>{if(modal)closeModal();else if(tab!=='today'){tab='today';render();window.scrollTo(0,0)}else native('App','minimizeApp')});
@@ -540,8 +541,54 @@ function restAlert(){
 }
 if(CAP&&CAP.getPlatform()==='android')native('LocalNotifications','createChannel',{id:'rest',name:'Rest timer',importance:4,vibration:true}).catch(()=>{});
 
+/* ---------- forgotten workouts ---------- */
+const IDLE=60*6e4; // a workout ends after this long with nothing logged
+const LOGS=['check','addset','delset','pick','rm','up','down'];
+let touched=false;
+function touch(){if(S.plan&&S.plan.started){S.plan.last=Date.now();touched=true}}
+// Minutes trained by a given time, leaving out any time away before a resume.
+const trained=(p,end)=>Math.max(0,(end-p.started-(p.gaps||[]).reduce((a,[from,to])=>a+(to<=end?to-from:0),0))/6e4);
+const loggedItems=(p,ok)=>p.items.map(it=>({ex:it.ex,lo:it.lo,hi:it.hi,sets:it.sets.filter(s=>s.done&&ok(it,s)).map(s=>({w:+s.w||0,r:+s.r||0}))})).filter(it=>it.sets.length);
+function saveWorkout(p,items,end,dur){
+ const w={id:p.id,date:ymd(new Date(end)),ts:end,dayName:p.dayName,unit:S.settings.unit,goal:S.settings.goal,dur,items};
+ S.workouts.unshift(w);S.workouts.sort((a,b)=>b.ts-a.ts);S.splitIdx=(p.day+1)%S.split.length;S.plan=generate(S.splitIdx);T=null;
+ return w;
+}
+// Ends a workout nobody is logging. Returns true if it did. opening: the app has just loaded its data.
+function checkIdle(opening){
+ if(!mayEnd(opening))return false;
+ const p=S.plan;
+ if(!p||!p.started){if(opening&&S.ended)endedModal();return false}
+ if(!p.last){p.last=Date.now();save();return false} // started before the app kept track
+ if(Date.now()-p.last<IDLE)return false;
+ if(S.workouts.some(w=>w.id===p.id)){S.plan=generate(S.splitIdx%S.split.length);T=null;save();render();return true} // already finished on another device
+ const ended={plan:JSON.parse(JSON.stringify(p)),idx:S.splitIdx},items=loggedItems(p,(it,s)=>!setProblem(it,s));
+ if(items.length){
+  const at=Math.max(0,...p.items.flatMap(it=>it.sets.map(s=>s.done&&s.at||0)));
+  // Without set times the length is unknown, so it is left at 0 rather than guessed.
+  ended.w=saveWorkout(p,items,at||p.started,at?Math.max(1,Math.round(trained(p,at))):0).id;
+ }else{p.started=0;delete p.last;delete p.gaps;p.items.forEach(it=>it.sets.forEach(s=>{s.done=false;delete s.at}));T=null}
+ S.ended=ended;save();render();endedModal();
+ return true;
+}
+function endedModal(){
+ const e=S.ended,w=e.w&&S.workouts.find(x=>x.id===e.w),n=w?w.items.reduce((a,i)=>a+i.sets.length,0):0;
+ modal={type:'ended'};
+ showModal(`<h2>${w?'Workout saved for you':'Workout cancelled'}</h2>
+ <div class="sub">${w?`${esc(w.dayName)} · ${fmtD(w.date)} · ${w.dur?w.dur+' min':'length unknown'} · ${n} set${n===1?'':'s'}`:esc(e.plan.dayName)}</div>
+ <p>${w?`You went an hour without logging anything, so it ended at your last checked set.${w.dur?'':' You can add the minutes in History.'}`:'You went an hour without logging anything and no sets were checked off, so nothing was saved. The workout is still here when you want it.'}</p>
+ <div class="bar"><button class="btn pri wide" data-a="close">OK</button><button class="btn" data-a="resume">Resume workout</button></div>`);
+}
+function resume(){
+ const e=S.ended;if(!e)return;
+ const p=e.plan,now=Date.now();
+ p.gaps=[...(p.gaps||[]),[p.last,now]];p.last=now;touched=true;
+ if(e.w){S.workouts=S.workouts.filter(w=>w.id!==e.w);delW(e.w)}
+ S.splitIdx=e.idx%S.split.length;S.plan=p;tab='today';closeModal();render();window.scrollTo(0,0);
+}
+
 /* ---------- timer ---------- */
-let T=null,actx=null;
+let T=null,actx=null,lastCk=null;
 function beep(){try{if(!actx)return;const t=actx.currentTime;[0,.22,.44].forEach(d=>{const o=actx.createOscillator(),g=actx.createGain();o.frequency.value=d>.4?1175:880;g.gain.setValueAtTime(.0001,t+d);g.gain.exponentialRampToValueAtTime(.3,t+d+.02);g.gain.exponentialRampToValueAtTime(.0001,t+d+.18);o.connect(g).connect(actx.destination);o.start(t+d);o.stop(t+d+.2)})}catch(e){}try{navigator.vibrate&&navigator.vibrate([200,100,200])}catch(e){}}
 function startTimer(sec){T={end:Date.now()+sec*1000,total:sec,rang:false};tick()}
 function tick(){
@@ -554,9 +601,11 @@ function tick(){
   if(left<-90)T=null;
  }else el.className='timer';
  restAlert();
- const ee=$('#elapsed');if(ee&&S.plan&&S.plan.started){const m=Math.floor((Date.now()-S.plan.started)/60000);ee.textContent=`${Math.floor(m/60)?Math.floor(m/60)+'h ':''}${m%60}m in`}
+ const ee=$('#elapsed');if(ee&&S.plan&&S.plan.started){const m=Math.floor(trained(S.plan,Date.now()));ee.textContent=`${Math.floor(m/60)?Math.floor(m/60)+'h ':''}${m%60}m in`}
 }
 const tickTimer=setInterval(tick,250);
+setInterval(()=>checkIdle(),5000);
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')checkIdle()});
 
 /* ---------- views ---------- */
 function tagHtml(it){return it.note?`<span class="tag ${esc(it.tag)}">${esc(it.note)}</span>`:''}
@@ -618,6 +667,10 @@ function viewActive(){
  <div class="bar"><button class="btn ghost wide" data-a="add">+ Add exercise</button></div></div>`;
 }
 function wVol(w,u){return w.items.reduce((a,it)=>a+it.sets.reduce((b,s)=>b+conv(+s.w||0,w.unit||u,u)*(+s.r||0),0),0)}
+function histHead(w){
+ const u=S.settings.unit,d=pd(w.date),sets=w.items.reduce((a,i)=>a+i.sets.length,0);
+ return`<div class="d">${d.getDate()}<small>${MON[d.getMonth()]}</small></div><div style="flex:1"><b>${esc(w.dayName)}</b><div class="sub">${fmtD(w.date)} · ${w.dur||0} min · ${sets} sets · ${Math.round(wVol(w,u)).toLocaleString()} ${u}</div></div>`;
+}
 function viewHistory(){
  const u=S.settings.unit;
  const list=[...S.workouts.map(w=>({k:'w',ts:w.ts,o:w})),...S.acts.map(a=>({k:'a',ts:a.ts,o:a}))].sort((x,y)=>y.ts-x.ts);
@@ -625,8 +678,8 @@ function viewHistory(){
  return`<div class="wrap"><h2 class="sec">History</h2>${list.map(({k,o:w})=>{const d=pd(w.date);
   if(k==='a')return`<div class="hist"><button data-a="hist" data-x="${esc(w.id)}" aria-expanded="${!!open[w.id]}"><div class="d" style="background:var(--bluebg);color:var(--blue)">${d.getDate()}<small>${MON[d.getMonth()]}</small></div><div style="flex:1"><b>${esc(actName(w))}</b><div class="sub">${fmtD(w.date)} · ${w.min} min${w.note?' · '+esc(w.note):''}</div></div></button>
   ${open[w.id]?`<div class="body"><button class="btn sm ghost danger" data-a="dela" data-x="${esc(w.id)}">${confirmKey==='dela'+w.id?'Tap again to delete':'Delete activity'}</button></div>`:''}</div>`;
-  const sets=w.items.reduce((a,i)=>a+i.sets.length,0);return`<div class="hist"><button data-a="hist" data-x="${esc(w.id)}" aria-expanded="${!!open[w.id]}"><div class="d">${d.getDate()}<small>${MON[d.getMonth()]}</small></div><div style="flex:1"><b>${esc(w.dayName)}</b><div class="sub">${fmtD(w.date)} · ${w.dur||0} min · ${sets} sets · ${Math.round(wVol(w,u)).toLocaleString()} ${u}</div></div></button>
- ${open[w.id]?`<div class="body"><table>${w.items.map(it=>`<tr><td>${esc(exName(it.ex))}</td><td>${it.sets.map(s=>`${s.w?fmtW(conv(+s.w,w.unit||u,u)):'BW'}×${+s.r||0}`).join(', ')}</td></tr>`).join('')}</table><div class="bar"><button class="btn sm ghost danger" data-a="delw" data-x="${esc(w.id)}">${confirmKey==='del'+w.id?'Tap again to delete':'Delete workout'}</button></div></div>`:''}</div>`}).join('')}</div>`;
+  return`<div class="hist"><button data-a="hist" data-x="${esc(w.id)}" aria-expanded="${!!open[w.id]}">${histHead(w)}</button>
+ ${open[w.id]?`<div class="body"><table>${w.items.map(it=>`<tr><td>${esc(exName(it.ex))}</td><td>${it.sets.map(s=>`${s.w?fmtW(conv(+s.w,w.unit||u,u)):'BW'}×${+s.r||0}`).join(', ')}</td></tr>`).join('')}</table><div class="grid2"><label class="f">Minutes<input type="number" inputmode="numeric" min="1" max="1440" data-wm="${esc(w.id)}" value="${w.dur||''}"></label><label class="f">Date<input type="date" max="${ymd(new Date())}" data-wd="${esc(w.id)}" value="${esc(w.date)}"></label></div><div class="bar"><button class="btn sm ghost danger" data-a="delw" data-x="${esc(w.id)}">${confirmKey==='del'+w.id?'Tap again to delete':'Delete workout'}</button></div></div>`:''}</div>`}).join('')}</div>`;
 }
 function weekStart(d){const x=new Date(d.getFullYear(),d.getMonth(),d.getDate());x.setDate(x.getDate()-((x.getDay()+6)%7));return x}
 function viewProgress(){
@@ -760,7 +813,7 @@ function render(){
 
 /* ---------- modal ---------- */
 function showModal(html){$('#sheet').innerHTML=html;$('#modal').classList.add('on')}
-function closeModal(){modal=null;$('#modal').classList.remove('on')}
+function closeModal(){if(modal&&modal.type==='ended'){delete S.ended;save()}modal=null;$('#modal').classList.remove('on')}
 function pickerHtml(){
  const m=modal,s=S.settings,cur=m.i!=null&&S.plan.items[m.i]?S.plan.items[m.i].ex:null,cm=cur&&EX[cur]?EX[cur].m:null;
  const ql=(m.q||'').toLowerCase();
@@ -990,12 +1043,11 @@ function doImport(txt){
 function finish(){
  const p=S.plan,u=S.settings.unit;
  for(const[i,it]of p.items.entries())for(const[j,s]of it.sets.entries()){const bad=s.done&&setProblem(it,s);if(bad){showProblem(bad,i,j);return}}
- const items=p.items.map(it=>({ex:it.ex,lo:it.lo,hi:it.hi,sets:it.sets.filter(s=>s.done).map(s=>({w:+s.w||0,r:+s.r||0}))})).filter(it=>it.sets.length);
+ const items=loggedItems(p,()=>true);
  if(!items.length){toast('Check off at least one set first');return}
  const now=Date.now();
  const prs=items.filter(it=>{const b=bestE1(it.ex);const m=Math.max(...it.sets.map(s=>e1(s.w,s.r)));return b>0&&m>b+.01}).map(i=>i.ex);
- const w={id:p.id,date:ymd(new Date()),ts:now,dayName:p.dayName,unit:u,goal:S.settings.goal,dur:Math.max(1,Math.round((now-p.started)/60000)),items};
- S.workouts.unshift(w);S.splitIdx=(p.day+1)%S.split.length;S.plan=generate(S.splitIdx);T=null;
+ const w=saveWorkout(p,items,now,Math.max(1,Math.round(trained(p,now))));
  save();putW(w);tab='today';render();window.scrollTo(0,0);
  const sets=items.reduce((a,i)=>a+i.sets.length,0);
  modal={type:'done'};
@@ -1008,7 +1060,9 @@ function finish(){
 document.addEventListener('click',ev=>{
  const b=ev.target.closest('[data-a]');
  if(!b){if(ev.target.id==='modal')closeModal();return}
+ if(checkIdle())return;
  const a=b.dataset.a,i=+b.dataset.i,x=b.dataset.x,P=S.plan;
+ if(LOGS.includes(a))touch();
  if(a!=='discard'&&a!=='delw'&&a!=='wipe'&&a!=='dela')confirmKey=null;
  switch(a){
   case'tab':closeModal();tab=x;open={};render();window.scrollTo(0,0);break;
@@ -1020,7 +1074,7 @@ document.addEventListener('click',ev=>{
   case'regen':replacePlan(generate(P.day,x==='keep'?mineItems():[]));closeModal();save();render();break;
   case'undo':undoPlan();save();render();toast('Previous workout restored');break;
   case'day':if(P&&P.day===i)break;replacePlan(generate(i));save();render();break;
-  case'start':delete P.undo;P.started=Date.now();save();render();window.scrollTo(0,0);try{actx=actx||new (window.AudioContext||window.webkitAudioContext)()}catch(e){}break;
+  case'start':delete P.undo;P.started=Date.now();touch();save();render();window.scrollTo(0,0);try{actx=actx||new (window.AudioContext||window.webkitAudioContext)()}catch(e){}break;
   case'swap':openPicker('swap',i);break;
   case'add':openPicker('add',null);break;
   case'pany':modal.any=!modal.any;b.classList.toggle('on');$('#pl').innerHTML=pickerHtml();break;
@@ -1030,11 +1084,14 @@ document.addEventListener('click',ev=>{
   case'up':case'down':{delete P.undo;const j=a==='up'?i-1:i+1;[P.items[i],P.items[j]]=[P.items[j],P.items[i]];save();render();break}
   case'check':{const it=P.items[i],s=it.sets[+b.dataset.j];
    try{actx=actx||new (window.AudioContext||window.webkitAudioContext)();actx.resume&&actx.resume()}catch(e){}
-   if(!s.done){const bad=setProblem(it,s);if(bad){showProblem(bad,i,b.dataset.j);break}if(s.w==null||s.w==='')s.w=0;s.done=true;startTimer(it.rest);if(CAP)native('Haptics','impact',{style:'LIGHT'}).catch(()=>{})}else s.done=false;
+   if(!s.done){const bad=setProblem(it,s);if(bad){showProblem(bad,i,b.dataset.j);break}if(s.w==null||s.w==='')s.w=0;s.done=true;s.at=Date.now();lastCk={s,t:s.at};startTimer(it.rest);if(CAP)native('Haptics','impact',{style:'LIGHT'}).catch(()=>{})}
+   else{const mine=lastCk&&lastCk.s===s;if(mine&&Date.now()-lastCk.t<700)break; // accidental double tap
+    s.done=false;delete s.at;if(mine){T=null;lastCk=null}}
    save();render();break}
   case'addset':{const it=P.items[i],l=it.sets[it.sets.length-1];it.sets.push({tw:l.tw,tr:l.tr,w:l.w,r:l.r,done:false});save();render();break}
   case'delset':P.items[i].sets.pop();save();render();break;
   case'finish':finish();break;
+  case'resume':resume();break;
   case'discard':if(confirmKey==='discard'){confirmKey=null;S.plan=generate(P.day);T=null;save();render();toast('Workout discarded')}else{confirmKey='discard';render()}break;
   case'tm':if(T){T.end+=+x*1000;T.total=Math.max(T.total+ +x,1);T.rang=false}tick();break;
   case'tskip':T=null;tick();break;
@@ -1074,7 +1131,7 @@ document.addEventListener('click',ev=>{
 document.addEventListener('input',ev=>{
  const t=ev.target;
  if(t.id==='pq'&&modal){modal.q=t.value;$('#pl').innerHTML=pickerHtml();return}
- if(t.dataset.w||t.dataset.r){const[i,j]=(t.dataset.w||t.dataset.r).split(':').map(Number),s=S.plan&&S.plan.items[i]&&S.plan.items[i].sets[j];if(!s)return;
+ if(t.dataset.w||t.dataset.r){const[i,j]=(t.dataset.w||t.dataset.r).split(':').map(Number),s=S.plan&&S.plan.items[i]&&S.plan.items[i].sets[j];if(!s||checkIdle())return;touch();
   if(t.dataset.w){const old=s.w;s.w=t.value===''?null:numW(t.value);
    // carry a changed weight down to later unchecked sets that still showed the old value
    S.plan.items[i].sets.forEach((o,k)=>{if(k>j&&!o.done&&(o.w===old||o.w==null)){o.w=s.w;const el=document.querySelector(`[data-w="${i}:${k}"]`);if(el)el.value=s.w==null?'':fmtW(s.w)}})}
@@ -1084,6 +1141,17 @@ document.addEventListener('input',ev=>{
 });
 document.addEventListener('change',ev=>{
  const t=ev.target;
+ if(t.dataset.wm||t.dataset.wd){
+  const w=S.workouts.find(x=>x.id===(t.dataset.wm||t.dataset.wd));if(!w)return;
+  if(t.dataset.wm){const m=Math.round(+t.value);if(!(m>=1&&m<=1440)){t.value=w.dur||'';toast('Enter between 1 and 1440 minutes');return}w.dur=m}
+  else{
+   // A date typed by hand passes through half-finished years, so those are ignored.
+   if(t.value<'2000-01-01')return;
+   if(t.value>ymd(new Date())){toast('Pick today or an earlier day');return}
+   const d=pd(t.value),o=new Date(w.ts);w.date=t.value;w.ts=new Date(d.getFullYear(),d.getMonth(),d.getDate(),o.getHours(),o.getMinutes(),o.getSeconds()).getTime();
+   S.workouts.sort((a,b)=>b.ts-a.ts);regenIfIdle();
+  }
+  save();putW(w);t.closest('.hist').querySelector('button').innerHTML=histHead(w);return}
  if(t.id==='progsel'){progEx=t.value;drawChart();return}
  if(t.id==='imus'&&modal){const c=S.custom[modal.id];if(c){c.m=t.value||null;EX[modal.id].m=c.m}regenIfIdle();save();return}
  if(t.id==='istep'&&modal){const o=S.exOpts[modal.id]=Object.assign({},S.exOpts[modal.id]);o.step=num(t.value)>0?num(t.value):0;regenIfIdle();save();return}
@@ -1101,6 +1169,7 @@ document.addEventListener('keydown',ev=>{if(ev.key==='Escape'&&modal)closeModal(
 
 if(!S.plan)S.plan=generate(S.splitIdx);else if(!S.plan.started&&S.plan.fv!==2)regenIfIdle();
 render();
+checkIdle(true);
 setupInstall();
 startNative();
 }
