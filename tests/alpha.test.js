@@ -56,3 +56,8 @@ test('the newer copy of a workout in progress wins',async()=>{
   const a=await open(r,{settings:{},workouts:[],plan:mk(here,7)});assert.equal(a.get().plan.items[0].sets[0].r,want);
  }
 });
+test('a replaced workout can still be undone after the account syncs',async()=>{
+ const plan=(id,x)=>({id,day:0,dayName:'Upper A',muscles:['chest'],focus:[],fv:2,started:0,items:[{ex:'bb_bench',lo:6,hi:10,rest:90,mine:true,sets:[{tw:null,tr:6,w:null,r:6,done:false}]}],...x});
+ const acc=account();acc.profile.plan=plan('new',{undo:[plan('old')]});
+ const a=await open(acc);assert.equal(a.get().plan.undo[0].id,'old');assert.equal(a.get().plan.undo[0].items[0].mine,true);assert.equal(a.sync(),'Synced');
+});

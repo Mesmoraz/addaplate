@@ -12,10 +12,10 @@ function load(saved){
   getComputedStyle:()=>({getPropertyValue:()=>''}),ResizeObserver:class{observe(){}disconnect(){}},
   localStorage:{getItem:k=>store[k]??null,setItem(k,v){store[k]=String(v)},removeItem(k){delete store[k]}}};
  ctx.window=Object.assign(ctx,{scrollY:0,scrollTo(){},addEventListener(){}});
- const src=fs.readFileSync(path.join(app,'app.js'),'utf8').replace(/\}\s*$/,'\nObject.assign(out,{csvImport,doImport,generate,fresh,normalize,EX,checkIdle,get:()=>S,set:v=>{S=v}});}');
+ const src=fs.readFileSync(path.join(app,'app.js'),'utf8').replace(/\}\s*$/,'\nObject.assign(out,{csvImport,doImport,generate,fresh,normalize,EX,checkIdle,changeUnit,get:()=>S,set:v=>{S=v}});}');
  vm.runInNewContext(src,ctx);
  const fire=(t,target)=>on[t].forEach(f=>f({target}));
- return Object.assign(out,{store,sheet:()=>els['#sheet'].innerHTML,wait:min=>{shift+=min*6e4},now:()=>Date.now()+shift,
+ return Object.assign(out,{store,sheet:()=>els['#sheet'].innerHTML,html:q=>els[q].innerHTML,wait:min=>{shift+=min*6e4},now:()=>Date.now()+shift,
   tap:(a,d={})=>{const b={dataset:{a,...d}};b.closest=()=>b;fire('click',b)},
   change:(value,dataset)=>{const t={value,dataset,closest:()=>({querySelector:()=>el()})};fire('change',t);return t}});
 }
@@ -43,6 +43,44 @@ test('a backup restores',()=>{
 test('a focus day gives its focus muscles the most exercises',()=>{
  const a=load(),s=a.fresh();s.split=[{id:'u',name:'Upper B',muscles:['chest','back','shoulders','biceps','triceps'],focus:['back','biceps']}];a.set(a.normalize(s));
  for(let i=0;i<50;i++){const m=a.generate(0).items.map(x=>a.EX[x.ex].m),n=m.filter(x=>x==='back'||x==='biceps').length;assert.ok(n>m.length/2,m.join())}
+});
+// A ready app whose planned workout has one exercise added by hand.
+function planned(){
+ const a=load(),s=a.fresh();s.settings.ready=true;a.set(a.normalize(s));a.get().plan=a.generate(0);
+ const id=Object.keys(a.EX).find(k=>a.EX[k].m==='calves');a.tap('add');a.tap('pick',{x:id});
+ return Object.assign(a,{mine:id,ids:()=>a.get().plan.items.map(i=>i.ex),plan:()=>JSON.stringify(a.get().plan)});
+}
+test('Regenerate asks first and changes nothing until a choice is made',()=>{
+ const a=planned(),before=a.plan();a.tap('gen');
+ assert.equal(a.plan(),before);assert.match(a.html('#sheet'),/Replace everything/);assert.match(a.html('#sheet'),/Keep my changes/);
+ a.tap('close');assert.equal(a.plan(),before);
+});
+test('Keep my changes is only offered when there are some',()=>{
+ const a=planned();a.get().plan=a.generate(0);a.tap('gen');assert.doesNotMatch(a.html('#sheet'),/Keep my changes/);
+});
+test('Replace everything can be undone, even after closing the app',()=>{
+ const a=planned(),before=a.plan();a.tap('gen');a.tap('regen');
+ assert.notEqual(a.plan(),before);assert.ok(!a.get().plan.items.some(i=>i.mine));
+ a.set(a.normalize(JSON.parse(a.store['addaplate.v1'])));a.tap('undo');assert.equal(a.plan(),before);
+});
+test('Keep my changes keeps added and swapped exercises, without repeats',()=>{
+ for(let n=0;n<50;n++){const a=planned(),len=a.ids().length;a.tap('swap',{i:0});const x=Object.keys(a.EX).find(k=>a.EX[k].m==='chest'&&!a.ids().includes(k));a.tap('pick',{x});
+  a.tap('gen');a.tap('regen',{x:'keep'});a.tap('gen');a.tap('regen',{x:'keep'});
+  const ids=a.ids();assert.ok(ids.includes(a.mine)&&ids.includes(x));assert.equal(new Set(ids).size,ids.length);assert.equal(ids.length,len)}
+});
+test('switching days can be undone step by step, and the current day is left alone',()=>{
+ const a=planned(),before=a.plan();a.tap('day',{i:0});assert.equal(a.plan(),before);
+ a.tap('day',{i:1});a.tap('day',{i:2});a.tap('undo');assert.equal(a.get().plan.day,1);a.tap('undo');assert.equal(a.plan(),before);
+});
+test('starting or editing the new workout ends Undo',()=>{
+ for(const[k,d]of[['start'],['rm',{i:0}],['down',{i:0}],['up',{i:1}]]){const a=planned();a.tap('gen');a.tap('regen');assert.ok(a.get().plan.undo.length);a.tap(k,d);assert.equal(a.get().plan.undo,undefined,k)}
+});
+test('Undo history stays small',()=>{
+ const a=planned();for(let n=0;n<30;n++)a.tap('regen');assert.equal(a.get().plan.undo.length,10);assert.ok(a.get().plan.undo.every(p=>!p.undo));
+});
+test('Undo after changing units restores weights in the new unit',()=>{
+ const a=planned();a.changeUnit('lb');a.get().plan.items[0].sets.forEach(s=>{s.w=s.tw=100});a.tap('regen');a.changeUnit('kg');a.tap('undo');
+ assert.equal(a.get().plan.items[0].sets[0].w,45);
 });
 test('offline file list matches app/',()=>{
  const sw=fs.readFileSync(path.join(app,'sw.js'),'utf8'),list=JSON.parse(sw.match(/FILES=(\[.*?\]);/s)[1]).filter(f=>f!=='./').sort();
