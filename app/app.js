@@ -443,9 +443,9 @@ const pattern=e=>{const n=e.name.toLowerCase(),p=PATS.find(x=>x[1].test(n));retu
 // push-ups, air squats and the like: only worth picking when nothing loadable fits (or it's a favorite)
 const basicBw=e=>e.bw&&e.m!=='abs'&&(!e.eq.length||e.id==='bench_dip')&&!(S.exOpts[e.id]&&S.exOpts[e.id].fav);
 function exCount(){const p=PRESET[S.settings.goal];return +S.settings.exCount||Math.max(3,Math.min(10,Math.round(S.settings.minutes/p.per)))}
-function generate(di){
+function generate(di,keep=[]){
  const day=S.split[di];if(!day)return null;
- const n=exCount(),lh=lastHit(),rd=m=>lh[m]?(Date.now()-lh[m])/864e5:99;
+ const n=Math.max(exCount(),keep.length&&S.plan?S.plan.items.length:0),lh=lastHit(),rd=m=>lh[m]?(Date.now()-lh[m])/864e5:99;
  const same=S.workouts.find(w=>w.dayName===day.name),recent=S.workouts[0];
  const sameSet=new Set(same?same.items.map(i=>i.ex):[]),recentSet=new Set(recent&&recent!==same?recent.items.map(i=>i.ex):[]);
  const hasH=new Set();S.workouts.forEach(w=>w.items.forEach(i=>hasH.add(i.ex)));
@@ -453,7 +453,8 @@ function generate(di){
   const big=mus.filter(m=>BIG.includes(m)),foc=(day.focus||[]).filter(m=>mus.includes(m)),oth=mus.filter(m=>!foc.includes(m));
  // focus muscles fill about two thirds of the slots (up to 3 each); every other muscle then gets one
  const q=foc.length?(()=>{const fq=[];for(let r=0;r<3;r++)foc.forEach(m=>{const bg=BIG.includes(m);if(r===1&&!bg)return;fq.push([m,bg?(r===0?true:r===1?null:false):(r===0?false:null)])});const fN=Math.min(fq.length,Math.max(foc.length,Math.ceil(n*.65)));return[...fq.slice(0,fN),...oth.map(m=>[m,BIG.includes(m)?null:false]),...fq.slice(fN),...oth.map(m=>[m,null])]})():[...mus.map(m=>[m,BIG.includes(m)?true:false]),...big.map(m=>[m,null]),...mus.map(m=>[m,false]),...big.map(m=>[m,null]),...mus.map(m=>[m,null])];
- const chosen=[];
+ const chosen=keep.map(k=>k.ex);
+ for(const id of chosen){const k=q.findIndex(([m])=>m===EX[id].m);if(k>=0)q.splice(k,1)}
  for(const[m,wantC]of q){
   if(chosen.length>=n)break;
   let c=Object.values(EX).filter(e=>e.m===m&&avail(e)&&!chosen.includes(e.id));
@@ -465,8 +466,22 @@ function generate(di){
   chosen.push(best.id);
  }
  const rk=id=>(EX[id].c?0:2)+(foc.includes(EX[id].m)?0:1);chosen.sort((a,b)=>rk(a)-rk(b));
- return{id:nid(),day:di,dayName:day.name,muscles:[...day.muscles],focus:foc,fv:2,items:chosen.map(mkItem),started:0};
+ return{id:nid(),day:di,dayName:day.name,muscles:[...day.muscles],focus:foc,fv:2,items:chosen.map(id=>keep.some(k=>k.ex===id)?{...mkItem(id),mine:true}:mkItem(id)),started:0};
 }
+// Swaps in a new plan but remembers the earlier ones, so a stray tap can be undone.
+function replacePlan(next){
+ const old=S.plan;
+ if(old&&next){const{undo=[],...plan}=old;next.undo=[...undo,plan].slice(-10)}
+ S.plan=next;
+}
+function undoPlan(){
+ const u=S.plan&&S.plan.undo;if(!u||!u.length)return;
+ const prev=u[u.length-1],rest=u.slice(0,-1);
+ if(S.split[prev.day])prev.dayName=S.split[prev.day].name;
+ if(rest.length)prev.undo=rest;
+ S.plan=prev;
+}
+const mineItems=()=>S.plan.items.filter(it=>it.mine&&EX[it.ex]);
 function setProblem(it,s){
  const e=EX[it.ex],max=S.settings.unit==='kg'?1000:2000;
  if((s.w==null||s.w==='')&&!(e&&e.bw))return{f:'w',t:'Enter the weight you used'};
@@ -480,7 +495,7 @@ function changeUnit(to){
  const from=S.settings.unit;if(from===to)return;
  S.settings.unit=to;
  for(const o of Object.values(S.exOpts))if(o&&+o.step>0)o.step=Math.round(conv(+o.step,from,to)*10)/10;
- if(S.plan)for(const it of S.plan.items){
+ if(S.plan)for(const it of[S.plan,...(S.plan.undo||[])].flatMap(p=>p.items)){
   const t=target(it.ex);it.note=t.note;it.tag=t.tag;
   for(const s of it.sets){if(s.tw!=null)s.tw=rnd(conv(+s.tw,from,to));if(s.w!=null&&s.w!=='')s.w=s.done?conv(+s.w,from,to):rnd(conv(+s.w,from,to))}
  }
@@ -587,6 +602,7 @@ function viewToday(){
  </div></section>
  <div class="wrap">
   <div class="bar"><button class="btn red wide" data-a="start">Start workout</button><button class="btn" data-a="gen">Regenerate</button><button class="btn" data-a="act">+ Log activity</button></div>
+  ${p.undo&&p.undo.length?`<div class="card row"><span>Workout replaced</span><button class="btn sm ghost" data-a="undo">Undo</button></div>`:''}
   <div class="sub">${p.items.length} exercises · ${totalSets} sets · about ${mins} min</div>
   ${p.items.map((it,i)=>{const s=it.sets[0]||{};return`<div class="ex"><div class="exh"><div class="nm"><h3><button data-a="info" data-x="${esc(it.ex)}">${esc(exName(it.ex))}</button></h3><div class="sub">${MUS[EX[it.ex]?.m]||''}${EX[it.ex]?.c?' · compound':''}</div>${tagHtml(it)}</div>
    <div class="tgt">${it.sets.length} × ${s.tr??it.lo}<small>${s.tw==null?'weight: you pick':s.tw===0?'bodyweight':fmtW(s.tw)+' '+u}</small></div></div>
@@ -774,6 +790,13 @@ function openPicker(mode,i){
  <label class="f" style="margin-top:12px">Search<input id="pq" type="search" autocomplete="off" placeholder="Search exercises"></label>
  <div class="seg" style="margin-top:10px">${mode==='swap'?'<button class="tog" data-a="pany">Any muscle</button>':''}<button class="tog" data-a="pall">Include equipment I don't have</button><button class="btn sm" data-a="close" style="margin-left:auto">Cancel</button></div>
  <div class="pl" id="pl">${pickerHtml()}</div>`);
+}
+function regenModal(){
+ modal={type:'regen'};const mine=mineItems();
+ showModal(`<h2>Regenerate ${esc(S.plan.dayName)}?</h2><div class="sub">Your current workout will be replaced. You can undo this.</div>
+ <div class="pl"><button data-a="regen"><span><b>Replace everything</b><br><small>Pick all new exercises</small></span></button>
+ ${mine.length?`<button data-a="regen" data-x="keep"><span><b>Keep my changes</b><br><small>Keep ${mine.map(it=>esc(exName(it.ex))).join(', ')} and pick the rest again</small></span></button>`:''}</div>
+ <div class="bar"><button class="btn wide" data-a="close">Cancel</button></div>`);
 }
 function infoModal(id){
  modal={type:'info',id};
@@ -1003,16 +1026,18 @@ document.addEventListener('click',ev=>{
    if(k==='goal'){s.goal=x;s.prog=progFrom(x)}else if(k==='days'){if(+x!==s.days){s.days=+x;S.split=defSplit(s.days);S.splitIdx=0}}else if(k==='equip')s.equip=[...EQP[x]];else changeUnit(x);
    save();render();const f=document.querySelector(`[data-a="su"][data-k="${k}"][data-x="${x}"]`);f&&f.focus({preventScroll:true});break}
   case'sudone':S.settings.ready=true;S.plan=generate(S.splitIdx);save();render();window.scrollTo(0,0);break;
-  case'gen':S.plan=generate(P?P.day:S.splitIdx);save();render();break;
-  case'day':S.plan=generate(i);save();render();break;
-  case'start':P.started=Date.now();touch();save();render();window.scrollTo(0,0);try{actx=actx||new (window.AudioContext||window.webkitAudioContext)()}catch(e){}break;
+  case'gen':if(P)regenModal();else{S.plan=generate(S.splitIdx);save();render()}break;
+  case'regen':replacePlan(generate(P.day,x==='keep'?mineItems():[]));closeModal();save();render();break;
+  case'undo':undoPlan();save();render();toast('Previous workout restored');break;
+  case'day':if(P&&P.day===i)break;replacePlan(generate(i));save();render();break;
+  case'start':delete P.undo;P.started=Date.now();touch();save();render();window.scrollTo(0,0);try{actx=actx||new (window.AudioContext||window.webkitAudioContext)()}catch(e){}break;
   case'swap':openPicker('swap',i);break;
   case'add':openPicker('add',null);break;
   case'pany':modal.any=!modal.any;b.classList.toggle('on');$('#pl').innerHTML=pickerHtml();break;
   case'pall':modal.all=!modal.all;b.classList.toggle('on');$('#pl').innerHTML=pickerHtml();break;
-  case'pick':{const it=mkItem(x);if(modal.mode==='swap'){const old=P.items[modal.i];if(P.started&&old.sets.length>it.sets.length)while(it.sets.length<old.sets.length)it.sets.push({...it.sets[0]});P.items[modal.i]=it}else P.items.push(it);closeModal();save();render();break}
-  case'rm':P.items.splice(i,1);save();render();break;
-  case'up':case'down':{const j=a==='up'?i-1:i+1;[P.items[i],P.items[j]]=[P.items[j],P.items[i]];save();render();break}
+  case'pick':{const it={...mkItem(x),mine:true};delete P.undo;if(modal.mode==='swap'){const old=P.items[modal.i];if(P.started&&old.sets.length>it.sets.length)while(it.sets.length<old.sets.length)it.sets.push({...it.sets[0]});P.items[modal.i]=it}else P.items.push(it);closeModal();save();render();break}
+  case'rm':delete P.undo;P.items.splice(i,1);save();render();break;
+  case'up':case'down':{delete P.undo;const j=a==='up'?i-1:i+1;[P.items[i],P.items[j]]=[P.items[j],P.items[i]];save();render();break}
   case'check':{const it=P.items[i],s=it.sets[+b.dataset.j];
    try{actx=actx||new (window.AudioContext||window.webkitAudioContext)();actx.resume&&actx.resume()}catch(e){}
    if(!s.done){const bad=setProblem(it,s);if(bad){showProblem(bad,i,b.dataset.j);break}if(s.w==null||s.w==='')s.w=0;s.done=true;s.at=Date.now();lastCk={s,t:s.at};startTimer(it.rest)}
