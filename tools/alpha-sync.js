@@ -3,7 +3,7 @@ let col=null,sent={},pushT=null,chain=Promise.resolve();
 // Key order can differ after a round trip, so compare with sorted keys.
 const stable=v=>Array.isArray(v)?'['+v.map(x=>stable(x===undefined?null:x)).join(',')+']':v&&typeof v==='object'?'{'+Object.keys(v).filter(k=>v[k]!==undefined).sort().map(k=>JSON.stringify(k)+':'+stable(v[k])).join(',')+'}':JSON.stringify(v);
 function syncDocs(){
- const o={profile:{v:1,settings:S.settings,split:S.split,splitIdx:S.splitIdx,exOpts:S.exOpts,custom:S.custom,plan:S.plan}};
+ const o={profile:{v:1,settings:S.settings,split:S.split,splitIdx:S.splitIdx,exOpts:S.exOpts,custom:S.custom,plan:S.plan,ended:S.ended}};
  for(const w of S.workouts)o['w-'+w.id]=w;
  for(const a of S.acts)o['a-'+a.id]=a;
  for(const[d,v]of Object.entries(S.walk)){const k='walk-'+d.slice(0,4);(o[k]=o[k]||{days:{}}).days[d]=v}
@@ -23,6 +23,10 @@ function push(){
   setSync('Synced');
  }).catch(e=>{const full=e&&e.code==='quota_exceeded';setSync(full?'Storage full':'Not synced');if(full)toast('Cloud storage is full. Export a backup in Settings.')});
 }
+// Wait for the account's copy before ending a workout, and once synced, let only the device being used end it,
+// so a page left open elsewhere cannot save an old version over the real one.
+let loaded=false;
+const mayEnd=opening=>loaded&&(opening||!col||touched);
 const save=saveLocal,putW=saveLocal,delW=saveLocal,putA=saveLocal,delA=saveLocal,putWalk=saveLocal;
 const walkYears=()=>[...new Set(Object.keys(S.walk).map(k=>k.slice(0,4)))];
 function setSync(t){$('#sync').textContent=t}
@@ -51,5 +55,6 @@ async function initDb(){
   document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')push()});
   window.addEventListener('online',push);
  }catch(e){setSync('Saved on this device')}
+ finally{loaded=true;checkIdle(true)}
 }
 

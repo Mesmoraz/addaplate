@@ -36,3 +36,12 @@ test('workouts and an active session saved only on the phone are kept',async()=>
  const a=await open(account(),{settings:{},workouts:[w(5)],plan});
  assert.equal(a.get().workouts.length,3);assert.ok(a.remote['w-w5']);assert.equal(a.get().plan.started,123);
 });
+const stale=()=>({id:'w1',day:0,dayName:'Upper A',muscles:['chest'],fv:2,started:1e12,last:1e12+6e5,items:[{ex:'bb_bench',lo:6,hi:10,rest:90,sets:[{w:50,r:5,done:true,at:1e12+6e5}]}]});
+test('a stale session here never overwrites the finished workout in the account',async()=>{
+ const a=await open(account(),{settings:{},workouts:[],plan:stale()});
+ assert.equal(a.get().workouts.filter(x=>x.id==='w1').length,1);assert.equal(a.remote['w-w1'].items[0].sets[0].w,100);assert.ok(!a.get().plan.started);
+});
+test('a forgotten session in the account is saved on open',async()=>{
+ const r=account();r.profile.plan={...stale(),id:'new'};const a=await open(r);await a.push();
+ assert.equal(a.remote['w-new'].dur,10);assert.ok(a.remote.profile.ended);assert.ok(!a.remote.profile.plan.started);
+});
