@@ -535,7 +535,7 @@ function resume(){
 }
 
 /* ---------- timer ---------- */
-let T=null,actx=null;
+let T=null,actx=null,lastCk=null;
 function beep(){try{if(!actx)return;const t=actx.currentTime;[0,.22,.44].forEach(d=>{const o=actx.createOscillator(),g=actx.createGain();o.frequency.value=d>.4?1175:880;g.gain.setValueAtTime(.0001,t+d);g.gain.exponentialRampToValueAtTime(.3,t+d+.02);g.gain.exponentialRampToValueAtTime(.0001,t+d+.18);o.connect(g).connect(actx.destination);o.start(t+d);o.stop(t+d+.2)})}catch(e){}try{navigator.vibrate&&navigator.vibrate([200,100,200])}catch(e){}}
 function startTimer(sec){T={end:Date.now()+sec*1000,total:sec,rang:false};tick()}
 function tick(){
@@ -1015,7 +1015,9 @@ document.addEventListener('click',ev=>{
   case'up':case'down':{const j=a==='up'?i-1:i+1;[P.items[i],P.items[j]]=[P.items[j],P.items[i]];save();render();break}
   case'check':{const it=P.items[i],s=it.sets[+b.dataset.j];
    try{actx=actx||new (window.AudioContext||window.webkitAudioContext)();actx.resume&&actx.resume()}catch(e){}
-   if(!s.done){const bad=setProblem(it,s);if(bad){showProblem(bad,i,b.dataset.j);break}if(s.w==null||s.w==='')s.w=0;s.done=true;s.at=Date.now();startTimer(it.rest)}else{s.done=false;delete s.at}
+   if(!s.done){const bad=setProblem(it,s);if(bad){showProblem(bad,i,b.dataset.j);break}if(s.w==null||s.w==='')s.w=0;s.done=true;s.at=Date.now();lastCk={s,t:s.at};startTimer(it.rest)}
+   else{const mine=lastCk&&lastCk.s===s;if(mine&&Date.now()-lastCk.t<700)break; // accidental double tap
+    s.done=false;delete s.at;if(mine){T=null;lastCk=null}}
    save();render();break}
   case'addset':{const it=P.items[i],l=it.sets[it.sets.length-1];it.sets.push({tw:l.tw,tr:l.tr,w:l.w,r:l.r,done:false});save();render();break}
   case'delset':P.items[i].sets.pop();save();render();break;

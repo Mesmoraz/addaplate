@@ -104,3 +104,7 @@ test('history minutes and date can be corrected',()=>{
  a.change(ymd(Date.now()+3*864e5),{wd:'w3'});a.change('0002-01-01',{wd:'w3'});a.change('',{wd:'w3'});assert.equal(w.date,d);
  assert.equal(saved(a).workouts.find(x=>x.id==='w3').dur,55);
 });
+test('an accidental double tap does not uncheck a set',()=>{
+ const a=begin(1),s=a.get().plan.items[0].sets[0];a.tap('check',{i:0,j:0});assert.equal(s.done,true);
+ a.wait(1);a.tap('check',{i:0,j:0});assert.equal(s.done,false);
+});

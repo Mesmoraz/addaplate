@@ -9,7 +9,11 @@ function syncDocs(){
  for(const[d,v]of Object.entries(S.walk)){const k='walk-'+d.slice(0,4);(o[k]=o[k]||{days:{}}).days[d]=v}
  return o;
 }
+// Stamps the workout when it changes, so sync can tell which copy is newer.
+let planKey=null;
+const keyOf=p=>p?stable({...p,at:0}):'';
 function saveLocal(){
+ if(S.plan){const k=keyOf(S.plan);if(k!==planKey){planKey=k;S.plan.at=Date.now()}}
  try{localStorage.setItem(LS,JSON.stringify(S))}catch(e){}
  if(col){clearTimeout(pushT);pushT=setTimeout(push,700)}
 }
@@ -31,6 +35,7 @@ const save=saveLocal,putW=saveLocal,delW=saveLocal,putA=saveLocal,delA=saveLocal
 const walkYears=()=>[...new Set(Object.keys(S.walk).map(k=>k.slice(0,4)))];
 function setSync(t){$('#sync').textContent=t}
 async function initDb(){
+ planKey=keyOf(S.plan);
  try{
   const c=window.claude;if(!c||!c.use)return;
   const d=await c.use('db'),u=await c.use('user'),id=u&&await u.id();
@@ -38,15 +43,15 @@ async function initDb(){
   const cc=d.collection('data/users/'+id);
   setSync('Syncing…');
   const snap=await Promise.race([cc.get(),new Promise((_,r)=>setTimeout(()=>r({code:'timeout'}),10000))]);
-  const remote={};snap.docs.forEach(x=>{remote[x.id]=x.data()});
+  const remote={};snap.docs.forEach(x=>{remote[x.id]=JSON.parse(JSON.stringify(x.data()))}); // data() is read-only, so work on a copy
   if(remote.profile){
    const pick=p=>Object.keys(remote).filter(k=>k.startsWith(p)).map(k=>remote[k]);
    const rw=pick('w-'),ra=pick('a-'),walk=Object.assign({},S.walk,...pick('walk-').map(x=>(x||{}).days||{}));
    const merged=normalize(Object.assign({},remote.profile,{custom:Object.assign({},S.custom,remote.profile.custom),walk,
     workouts:rw.concat(S.workouts.filter(w=>!rw.some(r=>r.id===w.id))),acts:ra.concat(S.acts.filter(a=>!ra.some(r=>r.id===a.id)))}));
    // keep a workout in progress on this device
-   if(S.plan&&S.plan.started&&!(merged.plan&&merged.plan.started))merged.plan=S.plan;
-   S=merged;
+   if(S.plan&&S.plan.started&&(!(merged.plan&&merged.plan.started)||(S.plan.at||0)>(merged.plan.at||0)))merged.plan=S.plan;
+   S=merged;planKey=keyOf(S.plan);
   }else if(snap.metadata&&snap.metadata.fromCache){setSync('Saved on this device');return}
   if(!S.plan)S.plan=generate(S.splitIdx);else if(!S.plan.started&&S.plan.fv!==2)regenIfIdle();
   // Documents the app could not read are left out here, so they are never deleted.
