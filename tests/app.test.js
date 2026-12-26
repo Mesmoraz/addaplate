@@ -2,18 +2,22 @@ const test=require('node:test'),assert=require('node:assert/strict'),fs=require(
 const root=path.join(__dirname,'..'),app=path.join(root,'app');
 
 // Runs app.js against a stub page and hands back its internals.
-function load(){
+function load(saved){
  const el=()=>({innerHTML:'',textContent:'',value:'',checked:false,style:{},dataset:{},classList:{add(){},remove(){},toggle(){}},addEventListener(){},focus(){},click(){},after(){},before(){},append(){},remove(){},insertAdjacentHTML(){},closest:()=>null});
- const els={},store={},out={};
- const ctx={out,console,Intl,Date,Math,JSON,setTimeout:()=>0,clearTimeout(){},setInterval:()=>0,
-  document:{querySelector:s=>els[s]||(els[s]=el()),querySelectorAll:()=>[],addEventListener(){},body:el(),documentElement:el()},
+ const els={},store=saved?{'addaplate.v1':JSON.stringify(saved)}:{},out={},on={};let shift=0;
+ class Clock extends Date{constructor(...a){a.length?super(...a):super(Date.now()+shift)}static now(){return Date.now()+shift}}
+ const ctx={out,console,Intl,Date:Clock,Math,JSON,setTimeout:()=>0,clearTimeout(){},setInterval:()=>0,
+  document:{querySelector:s=>els[s]||(els[s]=el()),querySelectorAll:()=>[],addEventListener(t,f){(on[t]=on[t]||[]).push(f)},body:el(),documentElement:el()},
   navigator:{userAgent:'test',language:'en-US',languages:['en-US']},location:{hostname:'localhost',search:''},matchMedia:()=>({matches:false}),
   getComputedStyle:()=>({getPropertyValue:()=>''}),ResizeObserver:class{observe(){}disconnect(){}},
   localStorage:{getItem:k=>store[k]??null,setItem(k,v){store[k]=String(v)},removeItem(k){delete store[k]}}};
  ctx.window=Object.assign(ctx,{scrollY:0,scrollTo(){},addEventListener(){}});
- const src=fs.readFileSync(path.join(app,'app.js'),'utf8').replace(/\}\s*$/,'\nObject.assign(out,{csvImport,doImport,generate,fresh,normalize,EX,get:()=>S,set:v=>{S=v}});}');
+ const src=fs.readFileSync(path.join(app,'app.js'),'utf8').replace(/\}\s*$/,'\nObject.assign(out,{csvImport,doImport,generate,fresh,normalize,EX,checkIdle,get:()=>S,set:v=>{S=v}});}');
  vm.runInNewContext(src,ctx);
- return Object.assign(out,{store});
+ const fire=(t,target)=>on[t].forEach(f=>f({target}));
+ return Object.assign(out,{store,sheet:()=>els['#sheet'].innerHTML,wait:min=>{shift+=min*6e4},now:()=>Date.now()+shift,
+  tap:(a,d={})=>{const b={dataset:{a,...d}};b.closest=()=>b;fire('click',b)},
+  change:(value,dataset)=>{const t={value,dataset,closest:()=>({querySelector:()=>el()})};fire('change',t);return t}});
 }
 const day=(n,w,reps)=>{const d=new Date(Date.now()-n*864e5);return{id:'w'+n,date:d.toISOString().slice(0,10),ts:+d,dayName:'Push',unit:'lb',dur:50,items:[{ex:'bb_bench',lo:6,hi:10,sets:reps.map(r=>({w,r}))}]}};
 // Next bench target after the given sessions (most recent first).
@@ -44,4 +48,59 @@ test('offline file list matches app/',()=>{
  const sw=fs.readFileSync(path.join(app,'sw.js'),'utf8'),list=JSON.parse(sw.match(/FILES=(\[.*?\]);/s)[1]).filter(f=>f!=='./').sort();
  const real=fs.readdirSync(app,{recursive:true,withFileTypes:true}).filter(f=>f.isFile()&&f.name!=='sw.js').map(f=>path.relative(app,path.join(f.parentPath,f.name)).replaceAll('\\','/')).sort();
  assert.deepEqual(list,real);assert.match(sw,/CACHE=PRE\+'dev'/);
+});
+
+const ymd=t=>{const d=new Date(t);return[d.getFullYear(),d.getMonth()+1,d.getDate()].map(n=>String(n).padStart(2,'0')).join('-')};
+// An app with a workout started, and n sets checked off 10 minutes apart.
+function begin(n){
+ const a=load();a.tap('sudone');a.get().plan.items.forEach(it=>it.sets.forEach(s=>{s.w=50;s.r=8}));a.tap('start');
+ for(let j=0;j<n;j++){a.wait(10);a.tap('check',{i:0,j})}
+ return a;
+}
+const saved=a=>JSON.parse(a.store['addaplate.v1']);
+test('a forgotten workout is saved, ending at the last checked set',()=>{
+ const a=begin(2),at=a.now(),id=a.get().plan.id;a.wait(59);a.checkIdle();assert.equal(a.get().workouts.length,0);
+ a.wait(3000);a.checkIdle();const w=a.get().workouts[0];
+ assert.equal(a.get().workouts.length,1);assert.equal(w.id,id);assert.equal(w.dur,20);assert.equal(w.date,ymd(at));assert.equal(w.items[0].sets.length,2);
+ assert.ok(!a.get().plan.started);assert.equal(a.get().splitIdx,1);assert.match(a.sheet(),/saved for you/);
+});
+test('reopening the app ends a workout left running',()=>{
+ const s=saved(begin(1));s.plan.started-=9e7;s.plan.last-=9e7;s.plan.items[0].sets[0].at-=9e7;
+ const a=load(s);assert.equal(a.get().workouts.length,1);assert.equal(a.get().workouts[0].dur,10);
+ const b=load(saved(a));assert.match(b.sheet(),/saved for you/,'the message waits until it is answered');
+ b.tap('close');assert.ok(!saved(b).ended);
+});
+test('an accidental start is cancelled and keeps the planned workout',()=>{
+ const a=begin(0),ex=a.get().plan.items.map(i=>i.ex).join();a.wait(61);a.checkIdle();
+ assert.equal(a.get().workouts.length,0);assert.ok(!a.get().plan.started);assert.equal(a.get().plan.items.map(i=>i.ex).join(),ex);
+ assert.equal(a.get().plan.items[0].sets[0].w,50);assert.equal(a.get().splitIdx,0);
+});
+test('any logging keeps a long workout going',()=>{
+ const a=begin(1);for(let k=0;k<4;k++){a.wait(50);a.tap('addset',{i:0})}
+ a.checkIdle();assert.ok(a.get().plan.started);
+});
+test('a tap after an hour away ends the workout instead of reviving it',()=>{
+ const a=begin(1);a.wait(300);a.tap('finish');assert.equal(a.get().workouts[0].dur,10);
+});
+test('resume brings the workout back without counting the time away',()=>{
+ const a=begin(2);a.wait(300);a.checkIdle();a.tap('resume');
+ assert.equal(a.get().workouts.length,0);assert.ok(a.get().plan.started);assert.equal(a.get().splitIdx,0);assert.ok(!a.get().ended);
+ a.wait(5);a.tap('finish');assert.equal(a.get().workouts[0].dur,25);assert.equal(a.get().workouts[0].items[0].sets.length,2);
+});
+test('resuming and forgetting again still ends at the last checked set',()=>{
+ const a=begin(2),at=a.now();a.wait(3000);a.checkIdle();a.tap('resume');a.wait(61);a.checkIdle();
+ assert.equal(a.get().workouts.length,1);assert.equal(a.get().workouts[0].dur,20);assert.equal(a.get().workouts[0].date,ymd(at));
+});
+test('a workout from before the update gets an hour, then an unknown length',()=>{
+ const s=saved(begin(1));delete s.plan.last;delete s.plan.items[0].sets[0].at;s.plan.started-=9e7;const day=ymd(s.plan.started);
+ const a=load(s);assert.ok(a.get().plan.started);assert.ok(saved(a).plan.last);
+ a.wait(61);a.checkIdle();assert.equal(a.get().workouts[0].dur,0);assert.equal(a.get().workouts[0].date,day);
+});
+test('history minutes and date can be corrected',()=>{
+ const a=load(),s=a.fresh();s.workouts=[day(3,100,[8]),day(5,100,[8])];s.workouts[0].dur=400;a.set(a.normalize(s));
+ a.change('55',{wm:'w3'});const w=a.get().workouts.find(x=>x.id==='w3');assert.equal(w.dur,55);
+ for(const bad of['','0','-5','9999']){assert.equal(a.change(bad,{wm:'w3'}).value,55);assert.equal(w.dur,55)}
+ const d=ymd(Date.now()-7*864e5);a.change(d,{wd:'w3'});assert.equal(w.date,d);assert.equal(ymd(w.ts),d);assert.equal(a.get().workouts[0].id,'w5');
+ a.change(ymd(Date.now()+3*864e5),{wd:'w3'});a.change('0002-01-01',{wd:'w3'});a.change('',{wd:'w3'});assert.equal(w.date,d);
+ assert.equal(saved(a).workouts.find(x=>x.id==='w3').dur,55);
 });

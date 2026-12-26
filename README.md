@@ -4,6 +4,7 @@ A free workout planner that builds your sessions and raises your weights and rep
 
 - Workouts generated from your split, goal and available equipment
 - Weight and rep targets that adjust to what you actually lifted
+- Forgotten workouts end by themselves after an hour with nothing logged
 - Rest timer, history, progress charts and weekly muscle volume
 - Yoga, Pilates, walks and other activities
 - Imports Google Fit (Takeout) daily activity CSVs
