@@ -469,17 +469,17 @@ function generate(di,keep=[]){
  const rk=id=>(EX[id].c?0:2)+(foc.includes(EX[id].m)?0:1);chosen.sort((a,b)=>rk(a)-rk(b));
  return{id:nid(),day:di,dayName:day.name,muscles:[...day.muscles],focus:foc,fv:2,items:chosen.map(id=>keep.some(k=>k.ex===id)?{...mkItem(id),mine:true}:mkItem(id)),started:0};
 }
-// Swaps in a new plan but remembers the earlier ones, so a stray tap can be undone.
+// Regenerate swaps in a new plan but remembers the one it replaced, so it can be undone once.
 function replacePlan(next){
  const old=S.plan;
- if(old&&next){const{undo=[],...plan}=old;next.undo=[...undo,plan].slice(-10)}
+ if(old&&next){const{undo,...plan}=old;next.undo=[plan]}
  S.plan=next;
 }
+// The workout Undo brings back: always for the day being shown.
+const undoable=()=>{const p=S.plan,u=p&&p.undo&&p.undo[p.undo.length-1];return u&&u.day===p.day?u:null};
 function undoPlan(){
- const u=S.plan&&S.plan.undo;if(!u||!u.length)return;
- const prev=u[u.length-1],rest=u.slice(0,-1);
+ const prev=undoable();if(!prev)return;
  if(S.split[prev.day])prev.dayName=S.split[prev.day].name;
- if(rest.length)prev.undo=rest;
  S.plan=prev;
 }
 const mineItems=()=>S.plan.items.filter(it=>it.mine&&EX[it.ex]);
@@ -641,7 +641,7 @@ function viewToday(){
  </div></section>
  <div class="wrap">
   <div class="bar"><button class="btn red wide" data-a="start">Start workout</button><button class="btn" data-a="gen">Regenerate</button><button class="btn" data-a="act">+ Log activity</button></div>
-  ${p.undo&&p.undo.length?`<div class="card row"><span>Workout replaced</span><button class="btn sm ghost" data-a="undo">Undo</button></div>`:''}
+  ${undoable()?`<div class="card row"><span>Workout replaced</span><button class="btn sm ghost" data-a="undo">Undo</button></div>`:''}
   <div class="sub">${p.items.length} exercises · ${totalSets} sets · about ${mins} min</div>
   ${p.items.map((it,i)=>{const s=it.sets[0]||{};return`<div class="ex"><div class="exh"><div class="nm"><h3><button data-a="info" data-x="${esc(it.ex)}">${esc(exName(it.ex))}</button></h3><div class="sub">${MUS[EX[it.ex]?.m]||''}${EX[it.ex]?.c?' · compound':''}</div>${tagHtml(it)}</div>
    <div class="tgt">${it.sets.length} × ${s.tr??it.lo}<small>${s.tw==null?'weight: you pick':s.tw===0?'bodyweight':fmtW(s.tw)+' '+u}</small></div></div>
@@ -1073,7 +1073,7 @@ document.addEventListener('click',ev=>{
   case'gen':if(P)regenModal();else{S.plan=generate(S.splitIdx);save();render()}break;
   case'regen':replacePlan(generate(P.day,x==='keep'?mineItems():[]));closeModal();save();render();break;
   case'undo':undoPlan();save();render();toast('Previous workout restored');break;
-  case'day':if(P&&P.day===i)break;replacePlan(generate(i));save();render();break;
+  case'day':if(P&&P.day===i)break;S.plan=generate(i);save();render();break;
   case'start':delete P.undo;P.started=Date.now();touch();save();render();window.scrollTo(0,0);try{actx=actx||new (window.AudioContext||window.webkitAudioContext)()}catch(e){}break;
   case'swap':openPicker('swap',i);break;
   case'add':openPicker('add',null);break;

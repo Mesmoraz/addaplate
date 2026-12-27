@@ -85,15 +85,25 @@ test('Keep my changes keeps added and swapped exercises, without repeats',()=>{
   a.tap('gen');a.tap('regen',{x:'keep'});a.tap('gen');a.tap('regen',{x:'keep'});
   const ids=a.ids();assert.ok(ids.includes(a.mine)&&ids.includes(x));assert.equal(new Set(ids).size,ids.length);assert.equal(ids.length,len)}
 });
-test('switching days can be undone step by step, and the current day is left alone',()=>{
- const a=planned(),before=a.plan();a.tap('day',{i:0});assert.equal(a.plan(),before);
- a.tap('day',{i:1});a.tap('day',{i:2});a.tap('undo');assert.equal(a.get().plan.day,1);a.tap('undo');assert.equal(a.plan(),before);
+test('Undo goes back one workout, then goes away',()=>{
+ const a=planned();a.tap('regen');a.tap('regen');const before=a.plan(),{undo,...last}=JSON.parse(before);
+ a.tap('regen');assert.match(a.html('#app'),/data-a="undo"/);a.tap('undo');
+ assert.equal(a.plan(),JSON.stringify(last));assert.doesNotMatch(a.html('#app'),/data-a="undo"/);
+ a.tap('undo');assert.equal(a.plan(),JSON.stringify(last));
+});
+test('switching days never offers Undo, and the current day is left alone',()=>{
+ const a=planned(),before=a.plan(),none=()=>{assert.equal(a.get().plan.undo,undefined);assert.doesNotMatch(a.html('#app'),/data-a="undo"/)};
+ a.tap('day',{i:0});assert.equal(a.plan(),before);
+ a.tap('day',{i:1});assert.equal(a.get().plan.day,1);none();
+ a.tap('regen');assert.match(a.html('#app'),/data-a="undo"/);a.tap('day',{i:0});none();a.tap('day',{i:1});none();
 });
 test('starting or editing the new workout ends Undo',()=>{
  for(const[k,d]of[['start'],['rm',{i:0}],['down',{i:0}],['up',{i:1}]]){const a=planned();a.tap('gen');a.tap('regen');assert.ok(a.get().plan.undo.length);a.tap(k,d);assert.equal(a.get().plan.undo,undefined,k)}
 });
-test('Undo history stays small',()=>{
- const a=planned();for(let n=0;n<30;n++)a.tap('regen');assert.equal(a.get().plan.undo.length,10);assert.ok(a.get().plan.undo.every(p=>!p.undo));
+test('an Undo saved by an earlier version never moves to another day',()=>{
+ const a=planned(),old=JSON.parse(a.plan());a.tap('regen');a.get().plan.undo=[old,{...old,day:1}];a.tap('tab',{x:'today'});
+ assert.doesNotMatch(a.html('#app'),/data-a="undo"/);a.tap('undo');assert.equal(a.get().plan.day,0);
+ a.get().plan.undo=[{...old,day:1},old];a.tap('undo');assert.equal(a.get().plan.day,0);assert.equal(a.get().plan.undo,undefined);
 });
 test('Undo after changing units restores weights in the new unit',()=>{
  const a=planned();a.changeUnit('lb');a.get().plan.items[0].sets.forEach(s=>{s.w=s.tw=100});a.tap('regen');a.changeUnit('kg');a.tap('undo');
